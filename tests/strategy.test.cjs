@@ -63,18 +63,24 @@ test("account mapping",()=>{
 });
 
 // 5. 연말 절세: 실현이익 2,800만 · 공제 250만 · 여유 10% · 현재가 32 · E4-30까지 보유
-test("tax-loss plan picks largest losses until target",()=>{
+test("tax-loss plan picks accounts in order from E1-01 until target",()=>{
  const {t}=device();const s=t.state();
- Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:28000000,taxDeductionKrw:2500000,taxBufferPct:10,taxFxRate:1450});
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:28000000,taxDeductionKrw:2500000,taxBufferPct:10,taxFxRate:1450,takeProfitMode:"fixed",takeProfitPct:10});
  const p=t.plan(),d=t.derive();
  near(p.target,25500000*1.1,"target");near(p.taxBefore,25500000*0.22,"tax before");
- // 독립 계산
+ // 독립 계산: 계좌 번호 순서대로, 손실 계좌만 누적
  const acc={};d.engines.slice(0,4).forEach(e=>e.rows.forEach(r=>{acc[r.account]=(acc[r.account]||0)+r.quantity*(32-r.buyPrice)*1450}));
- const sorted=Object.entries(acc).sort((a,b)=>a[1]-b[1]);let cum=0,n=0;for(const [,v] of sorted){if(cum>=p.target)break;if(v<0){cum-=v;n++}}
- assert(p.picked.length===n,"picked count "+p.picked.length+" vs "+n);near(p.pickedLossKrw,cum,"picked loss",1e-3);
- for(let i=1;i<p.accounts.length;i++)assert(p.accounts[i-1].plKrw<=p.accounts[i].plKrw,"sorted by loss");assert(p.accounts[0].pick==="loss","largest loss picked first");assert(p.pickedLossKrw>=p.target,"meets target");
+ const ordered=Object.entries(acc).sort((a,b)=>Number(a[0])-Number(b[0]));let cum=0;const picked=[];for(const [k,v] of ordered){if(cum>=p.target)break;if(v<0){cum-=v;picked.push(Number(k))}}
+ assert(JSON.stringify(p.picked)===JSON.stringify(picked),"picked "+p.picked+" vs "+picked);
+ assert(p.picked[0]===1,"starts at account 1 (E1-01)");
+ for(let i=1;i<p.picked.length;i++)assert(p.picked[i]>p.picked[i-1],"ascending");
+ near(p.pickedLossKrw,cum,"picked loss",1e-3);assert(p.pickedLossKrw>=p.target,"meets target");
+ for(let i=1;i<p.accounts.length;i++)assert(p.accounts[i-1].account<p.accounts[i].account,"listed by account");
  near(p.taxAfter,Math.max(0,28000000-cum-2500000)*0.22,"tax after",1e-3);assert(p.taxAfter===0,"no tax");
  assert(p.accounts.length===40,"40 held accounts");
+ // 재매도가 = 원래 매수선 × 1.10
+ const a1=p.accounts[0];assert(a1.sets.length===3&&a1.sets[0].label==="E1-01","account 1 sets");
+ near(a1.sets[0].sellPrice,278*1.1,"E1-01 resell at original TP");near(a1.sets[1].sellPrice,d.engines[0].rows[1].buyPrice*1.1,"E1-02 resell");
  // 현재가 추정 모드: E4-30 매수선(36.03) 위는 전부 보유
  s.heldThrough="";const q=t.plan();const expect=new Set(d.engines.flatMap(e=>e.rows.filter(r=>r.buyPrice>=32).map(r=>r.account))).size;assert(q.heldMode==="price"&&q.accounts.length===expect&&expect===43,"price mode "+q.accounts.length+" vs "+expect);
 });

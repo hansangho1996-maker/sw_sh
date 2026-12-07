@@ -347,15 +347,15 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
   <div id="taxWarning" class="warning" role="alert"></div>
   <div class="table-wrap" role="region" aria-label="계좌별 평가손익" tabindex="0">
     <table aria-label="계좌별 평가손익과 매도 대상">
-      <thead><tr><th>계좌</th><th>세트</th><th>보유수량</th><th>평가손익($)</th><th>평가손익(원)</th><th>누적(원)</th><th>매도</th></tr></thead>
+      <thead><tr><th>계좌</th><th>세트</th><th>보유수량</th><th>평가손익($)</th><th>평가손익(원)</th><th>누적(원)</th><th>매도</th><th>재매수 후 다시 팔 가격</th></tr></thead>
       <tbody id="taxRows"></tbody>
     </table>
   </div>
   <p id="taxBasis" class="calc-note"></p>
   <div class="calc-note" style="line-height:1.7">
     <b>실행 규칙</b><br>
-    1. 표시된 계좌는 <b>전량 매도 후 같은 날, 같은 계좌에서 같은 수량을 지정가로 재매수</b>합니다. 일부만 팔면 선입선출·이동평균 때문에 계산이 달라집니다.<br>
-    2. 매수표·익절가·E1은 바꾸지 않습니다. 재매수한 주식도 원래 세트의 익절가에서 팝니다. 바뀌는 건 세금 장부(취득가)뿐입니다.<br>
+    1. <b>E1-01이 든 계좌 1부터 차례대로</b> 목표 손실을 채울 때까지 고릅니다(평가이익 계좌는 건너뜀). 표시된 계좌는 <b>전량 매도 후 같은 날, 같은 계좌에서 같은 수량을 지정가로 재매수</b>합니다. 일부만 팔면 선입선출·이동평균 때문에 계산이 달라집니다.<br>
+    2. 매수표·익절가·E1은 바꾸지 않습니다. 재매수한 주식도 <b>원래 세트의 익절가</b>(맨 오른쪽 열)에서 팝니다. 괄호 안은 현재가 대비 상승률입니다. 바뀌는 건 세금 장부(취득가)뿐입니다.<br>
     3. E1 리셋은 연말이 아니라 엔진의 모든 세트가 익절돼 비었을 때만 합니다.<br>
     4. 양도세는 사람 단위입니다. 키움·나무 손익을 합쳐 한 번에 신고하고 기본공제는 한 번만 받습니다.<br>
     5. 평가손익은 표의 매수가와 위 환율로 계산한 <b>추정치</b>입니다. 실제 세금은 매수·매도 결제일 환율로 계산되니, 실행 전 증권사 양도세 시뮬레이터로 확인하세요.
@@ -945,12 +945,16 @@ function computeTaxPlan(d){
   var map={};
   d.engines.forEach(function(engine){engine.rows.forEach(function(r){
     if(!held.test(engine.index,r)||r.quantity<=0)return;
-    var a=map[r.account]||(map[r.account]={account:r.account,labels:[],qty:0,plUsd:0});
-    a.labels.push("E"+(engine.index+1)+"-"+String(r.number).padStart(2,"0"));
+    var a=map[r.account]||(map[r.account]={account:r.account,labels:[],sets:[],qty:0,plUsd:0});
+    var label="E"+(engine.index+1)+"-"+String(r.number).padStart(2,"0");
+    a.labels.push(label);
+    // 재매수 후에도 원래 세트의 익절가(매수선 × (1+익절률))에서 다시 판다
+    a.sets.push({label:label,qty:r.quantity,buyPrice:r.buyPrice,sellPrice:r.sellPrice});
     a.qty+=r.quantity;a.plUsd+=r.quantity*(price-r.buyPrice);
   })});
   var list=Object.keys(map).map(function(k){var a=map[k];a.plKrw=a.plUsd*fx;return a});
-  list.sort(function(x,y){return x.plKrw-y.plKrw});
+  // E1-01(계좌 1)부터 차례대로
+  list.sort(function(x,y){return x.account-y.account});
   var cum=0;
   if(target>0){
     list.forEach(function(a){
@@ -995,6 +999,17 @@ function renderTax(d){
     addTableCell(tr,wonText(a.plKrw));
     addTableCell(tr,a.cum?wonText(a.cum):"—");
     addTableCell(tr,a.pick==="loss"?"✔ 매도·재매수":a.pick==="gain"?"✔ 공제 채우기":"");
+    var resell=document.createElement("td");
+    if(a.pick==="loss"){
+      a.sets.forEach(function(x,i){
+        if(i)resell.appendChild(document.createElement("br"));
+        var line=x.label+" "+x.qty+"주 → "+(x.sellPrice===null?"ATR 입력 필요":priceFmt.format(x.sellPrice));
+        if(x.sellPrice!==null&&plan.price>0)line+=" (+"+((x.sellPrice/plan.price-1)*100).toFixed(0)+"%)";
+        resell.appendChild(document.createTextNode(line));
+      });
+      resell.className="sell";
+    }else resell.textContent="—";
+    tr.appendChild(resell);
     tbody.appendChild(tr);
   });
 }
