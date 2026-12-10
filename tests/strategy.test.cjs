@@ -85,6 +85,25 @@ test("tax-loss plan picks accounts in order from E1-01 until target",()=>{
  s.heldThrough="";const q=t.plan();const expect=new Set(d.engines.flatMap(e=>e.rows.filter(r=>r.buyPrice>=32).map(r=>r.account))).size;assert(q.heldMode==="price"&&q.accounts.length===expect&&expect===43,"price mode "+q.accounts.length+" vs "+expect);
 });
 
+// 5-2. 매도 범위 직접 지정: E1-01 ~ E2-05
+test("manual harvest range sells E1-01 through the chosen set",()=>{
+ const {t}=device();const s=t.state();
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:30670000,taxDeductionKrw:2500000,taxBufferPct:10,taxFxRate:1314,takeProfitMode:"fixed",takeProfitPct:10,harvestThrough:"E2-05"});
+ const p=t.plan(),d=t.derive();
+ assert(p.mode==="manual"&&p.pickedSetCount===35,"35 sets "+p.pickedSetCount);
+ let loss=0;d.engines[0].rows.forEach(r=>loss+=r.quantity*(r.buyPrice-32));d.engines[1].rows.slice(0,5).forEach(r=>loss+=r.quantity*(r.buyPrice-32));loss*=1314;
+ near(p.pickedLossKrw,loss,"manual loss",1e-6);
+ near(p.taxAfter,Math.max(0,30670000-loss-2500000)*0.22,"tax after",1e-6);
+ // E2-05는 계좌 12의 두 번째 세트 → 계좌 12는 일부만
+ const a12=p.accounts.find(a=>a.account===12);assert(a12.pick==="loss"&&a12.partial&&a12.pickSets.length===2,"partial account 12");
+ assert(!p.accounts.find(a=>a.account===13).pick,"account 13 untouched");
+ assert(JSON.stringify(p.picked)===JSON.stringify([1,2,3,4,5,6,7,8,9,10,11,12]),"accounts 1-12");
+ // 비우면 자동 모드로 복귀
+ s.harvestThrough="";assert(t.plan().mode==="auto","auto again");
+ // 잘못된 값은 정규화에서 제거
+ assert(t.normalize({harvestThrough:"bad"}).harvestThrough==="","normalize");
+});
+
 // 6. 순이익이 공제보다 작으면 공제 채우기
 test("deduction fill when gains are small",()=>{
  const {t}=device();Object.assign(t.state(),{livePrice:300,heldThrough:"E1-06",taxRealizedKrw:1000000,taxDeductionKrw:2500000});
