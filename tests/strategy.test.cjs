@@ -159,6 +159,30 @@ test("last year's checks are ignored",()=>{
  cb.checked=true;cb.handlers.change();assert(s.harvestDone.every(o=>o.y===cur),"stale cleared");
 });
 
+// 5-6. 재매수 세트 장부: 완료 체크 → 세트 기록 → 매도 기록 → 취소 / 체크 해제
+test("rebuy ledger records sets and later sales",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:30670000,taxFxRate:1314,takeProfitMode:"fixed",takeProfitPct:10,harvestThrough:"E3-30"});
+ t.render();const cb=elems.taxRunList.children[0].children[0];cb.checked=true;cb.handlers.change();
+ assert(s.harvestLots.length===3,"3 lots");const l=s.harvestLots[0];
+ assert(l.l==="E1-01"&&l.a===1&&l.rp===32&&Math.abs(l.tp-305.8)<1e-9&&l.sp===null,"lot fields "+JSON.stringify(l));
+ // 익절가 도달 → 매도 기록
+ s.livePrice=310;t.render();const item=elems.lotList.children.find(c=>c.children[0].children[0].textContent.startsWith("E1-01"));
+ assert(item.className.includes("next"),"hit highlighted");
+ const ctrl=item.children[0].children.find(c=>c.className==="lot-ctrl");ctrl.children[0].value="306.1";ctrl.children[1].handlers.click();
+ const rec=s.harvestLots.find(o=>o.l==="E1-01");assert(rec.sp===306.1&&/^\d{4}-\d{2}-\d{2}$/.test(rec.sd),"sale recorded");
+ assert(elems.lotDoneTitle.textContent==="매도 완료 1개","done title");assert(elems.lotSummary.textContent.includes("매도 1"),elems.lotSummary.textContent);
+ // 기록 취소
+ elems.lotDoneList.children[0].children[0].children[2].handlers.click();assert(rec.sp===null,"undo");
+ // 매도 기록 하나 남기고 체크 해제 → 팔지 않은 기록만 삭제
+ rec.sp=306.1;rec.sd="2027-03-01";s.livePrice=32;t.render();
+ const cb2=elems.taxRunList.children[0].children[0];cb2.checked=false;cb2.handlers.change();
+ assert(s.harvestLots.length===1&&s.harvestLots[0].l==="E1-01","sold lot kept");
+ // 정규화
+ const n=t.normalize({harvestLots:[{l:"e1-02",a:1,q:3,rp:32,tp:301.73,y:2026},{l:"bad",rp:1},{l:"E1-03",rp:0}]}).harvestLots;
+ assert(n.length===1&&n[0].l==="E1-02"&&n[0].sp===null,"normalize lots");assert(t.fields.includes("harvestLots"),"synced");
+});
+
 // 6. 순이익이 공제보다 작으면 공제 채우기
 test("deduction fill when gains are small",()=>{
  const {t}=device();Object.assign(t.state(),{livePrice:300,heldThrough:"E1-06",taxRealizedKrw:1000000,taxDeductionKrw:2500000});

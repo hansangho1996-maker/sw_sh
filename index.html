@@ -86,7 +86,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .run-item .run-sub{font-size:12px;color:var(--muted);margin-top:2px}
 .run-item .run-sell{font-size:12px;margin-top:4px;line-height:1.6}
 .run-summary{display:flex;flex-direction:column;gap:3px;margin-top:14px;font-weight:800}
-.run-summary #taxRunProgress{font-size:13px;color:var(--green);font-variant-numeric:tabular-nums}
+.lot-ctrl{display:flex;gap:6px;margin-top:6px}.lot-ctrl input{flex:1;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px}.lot-ctrl .btn{min-height:38px;padding:6px 10px;font-size:12px}
+.lot-hit{color:var(--green);font-weight:800}
+.run-summary #taxRunProgress,.run-summary #lotSummary{font-size:13px;color:var(--green);font-variant-numeric:tabular-nums}
 .atr-panel{margin-top:12px;padding:13px 14px;border-radius:13px;background:#f2f7ff;border:1px solid #ccddf5}
 .atr-panel[hidden]{display:none}
 .atr-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
@@ -365,6 +367,10 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
   <div class="run-summary"><span>실행 순서</span><span id="taxRunProgress">—</span></div>
   <div id="taxRunList" class="run-list"></div>
   <div class="step-row"><button id="taxRunReset" class="btn red" type="button">체크 모두 지우기</button></div>
+  <div class="run-summary" style="margin-top:22px"><span>재매수 세트 장부 · 익절 기록</span><span id="lotSummary">—</span></div>
+  <p class="calc-note">완료 체크한 계좌의 세트가 자동으로 들어옵니다. 재매수가는 체크할 때의 기준가입니다(실제 재매수가로 기준가를 맞춘 뒤 체크하면 정확). 익절가에 도달해 팔았다면 매도가를 넣고 <b>매도 기록</b>을 누르세요.</p>
+  <div id="lotList" class="run-list"></div>
+  <details id="lotDoneWrap" style="margin-top:10px"><summary id="lotDoneTitle" style="font-weight:800;cursor:pointer">매도 완료 0개</summary><div id="lotDoneList" class="run-list"></div></details>
   <p class="calc-note">계좌 하나씩 <b>전량 매도 → 같은 수량 재매수</b>를 마치면 체크하세요. 수량은 앱 계산값이니 실제 보유 수량으로 매도합니다. 아래 표는 전체 계좌 상세입니다.</p>
   <div class="table-wrap" role="region" aria-label="계좌별 평가손익" tabindex="0">
     <table aria-label="계좌별 평가손익과 매도 대상">
@@ -488,6 +494,7 @@ var DEFAULT_STATE={
   heldThrough:"",
   harvestThrough:"",
   harvestDone:[],
+  harvestLots:[],
   activePage:"table",
   engineCount:6,
   currentCapital:80000,
@@ -561,6 +568,11 @@ function normalizeState(value){
     var y=Number(o.y);
     return {a:a,loss:o.loss!==undefined&&o.loss!==null&&Number.isFinite(loss)?loss:null,p:Number.isFinite(pr)&&pr>0?pr:null,y:Number.isInteger(y)&&y>2000?y:null};
   }).filter(function(o){if(!Number.isInteger(o.a)||o.a<1||o.a>1000||seenDone[o.a])return false;seenDone[o.a]=true;return true}).slice(0,500):[];
+  var pos=function(v){v=Number(v);return Number.isFinite(v)&&v>0?v:null};
+  s.harvestLots=Array.isArray(s.harvestLots)?s.harvestLots.map(function(o){
+    o=o||{};var y=Number(o.y),a=Number(o.a),q=Number(o.q);
+    return {l:parseSetLabel(o.l)?String(o.l).trim().toUpperCase():"",a:Number.isInteger(a)&&a>0?a:null,q:Number.isFinite(q)&&q>=0?q:0,rp:pos(o.rp),tp:pos(o.tp),y:Number.isInteger(y)&&y>2000?y:null,sp:pos(o.sp),sd:typeof o.sd==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(o.sd)?o.sd:null};
+  }).filter(function(o){return o.l&&o.rp}).slice(0,1000):[];
   s.version=7;
   return s;
 }
@@ -1093,6 +1105,49 @@ function taxYear(){return Number(nyParts().year)||new Date().getFullYear()}
 function isActiveDone(o){return !o.y||o.y===taxYear()}
 function activeDone(){return state.harvestDone.filter(isActiveDone)}
 function doneIndex(account){for(var i=0;i<state.harvestDone.length;i++)if(state.harvestDone[i].a===account&&isActiveDone(state.harvestDone[i]))return i;return -1}
+function lotKey(label){var p=parseSetLabel(label);return p?p.engine*1000+p.set:0}
+function renderLots(plan){
+  var held=el("lotList"),sold=el("lotDoneList");held.textContent="";sold.textContent="";
+  var price=plan.price,lots=state.harvestLots,fx=state.taxFxRate||0;
+  var open=lots.filter(function(o){return !o.sp}),done=lots.filter(function(o){return o.sp});
+  // 익절가에 가까운 세트부터
+  open.sort(function(x,y){var dx=x.tp&&price>0?x.tp/price:1e9,dy=y.tp&&price>0?y.tp/price:1e9;return dx-dy||lotKey(x.l)-lotKey(y.l)});
+  done.sort(function(x,y){return (y.sd||"").localeCompare(x.sd||"")||lotKey(x.l)-lotKey(y.l)});
+  if(!lots.length){var e=document.createElement("p");e.className="calc-note";e.textContent="아직 기록이 없습니다. 위 실행 순서에서 계좌를 완료 체크하면 여기에 생깁니다.";held.appendChild(e)}
+  open.forEach(function(o){
+    var hit=o.tp&&price>0&&price>=o.tp;
+    var item=document.createElement("div");item.className="run-item"+(hit?" next":"");
+    var main=document.createElement("div");main.className="run-main";
+    var head=document.createElement("div");head.className="run-head";head.textContent=o.l+" · 계좌 "+o.a+(o.y?" · "+o.y+" 재매수":"");
+    var sub=document.createElement("div");sub.className="run-sub";
+    sub.textContent="재매수 $"+o.rp.toFixed(2)+" · 익절가 "+(o.tp?"$"+o.tp.toFixed(2):"ATR 입력 필요")+(o.tp&&price>0&&!hit?" · 현재가 대비 +"+((o.tp/price-1)*100).toFixed(0)+"%":"");
+    main.appendChild(head);main.appendChild(sub);
+    if(hit){var h=document.createElement("div");h.className="run-sell lot-hit";h.textContent="익절가 도달 — 팔았다면 매도가를 기록하세요";main.appendChild(h)}
+    var ctrl=document.createElement("div");ctrl.className="lot-ctrl";
+    var inp=document.createElement("input");inp.type="number";inp.inputMode="decimal";inp.step="0.01";inp.placeholder=o.tp?"매도가 (예: "+o.tp.toFixed(2)+")":"매도가";inp.setAttribute("aria-label",o.l+" 매도가");
+    var btn=document.createElement("button");btn.type="button";btn.className="btn green";btn.textContent="매도 기록";
+    btn.addEventListener("click",function(){
+      var v=Number(inp.value||(o.tp||0));if(!(v>0))return;
+      o.sp=Math.round(v*100)/100;o.sd=nyDateString();render();saveState();
+    });
+    ctrl.appendChild(inp);ctrl.appendChild(btn);main.appendChild(ctrl);
+    item.appendChild(main);held.appendChild(item);
+  });
+  var gainUsd=0;
+  done.forEach(function(o){
+    var g=o.q*(o.sp-o.rp);gainUsd+=g;
+    var item=document.createElement("div");item.className="run-item done";
+    var main=document.createElement("div");main.className="run-main";
+    var head=document.createElement("div");head.className="run-head";head.textContent=o.l+" · 계좌 "+o.a;
+    var sub=document.createElement("div");sub.className="run-sub";
+    sub.textContent=(o.sd||"")+" $"+o.sp.toFixed(2)+" 매도 · 재매수 $"+o.rp.toFixed(2)+" · 세금 기준 "+(g>=0?"+":"-")+money.format(Math.abs(g))+" (앱 계산 "+o.q+"주)";
+    var undo=document.createElement("button");undo.type="button";undo.className="btn";undo.textContent="기록 취소";undo.style.marginTop="6px";
+    undo.addEventListener("click",function(){o.sp=null;o.sd=null;render();saveState()});
+    main.appendChild(head);main.appendChild(sub);main.appendChild(undo);item.appendChild(main);sold.appendChild(item);
+  });
+  text("lotDoneTitle","매도 완료 "+done.length+"개");
+  text("lotSummary",lots.length?"보유 "+open.length+" · 매도 "+done.length+(done.length?" · 세금 기준 실현이익 "+(gainUsd>=0?"+":"-")+money.format(Math.abs(gainUsd))+(fx?" (약 "+wonText(gainUsd*fx)+")":""):""):"—");
+}
 function orderPrice(v){return "$"+(Math.ceil(v*100-1e-6)/100).toFixed(2)}
 function renderTaxRunList(plan){
   var box=el("taxRunList");box.textContent="";
@@ -1108,7 +1163,16 @@ function renderTaxRunList(plan){
       if(cb.checked&&i<0){
         state.harvestDone=activeDone();
         state.harvestDone.push({a:a.account,loss:-(a.pickPlKrw||0),p:plan.price>0?plan.price:null,y:taxYear()});
-      }else if(!cb.checked&&i>=0)state.harvestDone.splice(i,1);
+        // 재매수한 세트를 장부에 추가 (재매수가 = 지금 기준가, 익절가 = 원래 세트 익절가)
+        a.pickSets.forEach(function(x){
+          var exists=state.harvestLots.some(function(o){return o.l===x.label&&o.y===taxYear()});
+          if(!exists&&plan.price>0)state.harvestLots.push({l:x.label,a:a.account,q:x.qty,rp:plan.price,tp:x.sellPrice===null?null:Math.ceil(x.sellPrice*100-1e-6)/100,y:taxYear(),sp:null,sd:null});
+        });
+      }else if(!cb.checked&&i>=0){
+        state.harvestDone.splice(i,1);
+        // 아직 팔지 않은 올해 장부 기록만 지운다
+        state.harvestLots=state.harvestLots.filter(function(o){return !(o.a===a.account&&o.y===taxYear()&&!o.sp)});
+      }
       render();saveState();
       // 다음 할 계좌를 화면 가운데로
       var next=el("taxRunList").querySelector?el("taxRunList").querySelector(".run-item.next"):null;
@@ -1133,6 +1197,7 @@ function renderTaxRunList(plan){
   var left=Math.max(0,plan.target-doneLoss);
   var stale=state.harvestDone.length-activeDone().length;
   if(stale>0){var note=document.createElement("p");note.className="calc-note";note.textContent="작년 체크 기록 "+stale+"개는 올해 계산에서 빠졌습니다. '체크 모두 지우기'로 정리하세요.";box.insertBefore?box.insertBefore(note,box.firstChild):box.appendChild(note)}
+  renderLots(plan);
   text("taxRunProgress",picked.length?done+"/"+picked.length+" 완료 · 손실 "+wonText(doneLoss)+" 확정"+(plan.target>0?" · 남은 목표 "+wonText(left):""):"—");
 }
 function renderPage(){
@@ -1262,7 +1327,7 @@ function bindControls(){
   el("taxFitTarget").addEventListener("click",function(){var p=computeTaxPlan();if(p.suggestLabel){state.harvestThrough=p.suggestLabel;updateForm();render();saveState()}});
   el("taxAutoMode").addEventListener("click",function(){state.harvestThrough="";updateForm();render();saveState()});
   el("taxRunReset").addEventListener("click",function(){if(!state.harvestDone.length||!window.confirm("실행 체크를 모두 지울까요?"))return;state.harvestDone=[];render();saveState()});
-  el("taxLivePrice").addEventListener("change",function(){var v=Number(el("taxLivePrice").value);if(v>0){observePrice(v);state.marketLastUpdated=new Date().toISOString();setMarketStatus('직접 입력 시세','');updateForm();render();saveState()}});
+  el("taxLivePrice").addEventListener("change",function(){var v=Number(el("taxLivePrice").value);if(v>0&&v!==state.livePrice){observePrice(v);state.marketLastUpdated=new Date().toISOString();setMarketStatus('직접 입력 시세','');updateForm();render();saveState()}});
   el('atrDataDate').addEventListener('change',function(){state.atrDataDate=el('atrDataDate').value;state.atrFetchDay=nyDateString();render();saveState()});
   el('manualLivePrice').addEventListener('change',function(){const v=Number(el('manualLivePrice').value);if(v>0){observePrice(v);state.marketLastUpdated=new Date().toISOString();setMarketStatus('직접 입력 시세','');render();saveState()}});
 
@@ -1355,7 +1420,7 @@ var CLOUD_OWNER_KEY="sandwich-account-owner-v1";
 var CLOUD_BACKUP_KEY="sandwich-before-cloud-import-v1";
 var CLOUD_REQUIRED_FIELDS=["currentCapital","refHigh","engineCount","setsPerEngine","takeProfitMode","takeProfitPct","autoSetAmount","manualSetAmount","totalRealizedProfit","growthBaseProfit","atr14","atrPrevClose","atrDataDate"];
 // v7 항목: 이전 버전이 저장한 계정 데이터에는 없을 수 있으므로 필수로 검사하지 않음
-var CLOUD_FIELDS=CLOUD_REQUIRED_FIELDS.concat(["engineDropPct","engineSetsOverride","engineDropOverride","setsPerAccount","taxRealizedKrw","taxDeductionKrw","taxBufferPct","taxFxRate","heldThrough","harvestThrough","harvestDone"]);
+var CLOUD_FIELDS=CLOUD_REQUIRED_FIELDS.concat(["engineDropPct","engineSetsOverride","engineDropOverride","setsPerAccount","taxRealizedKrw","taxDeductionKrw","taxBufferPct","taxFxRate","heldThrough","harvestThrough","harvestDone","harvestLots"]);
 var cloudSession=null,cloudMeta={revision:0,fingerprint:"",linked:false},cloudBusy=false,cloudTimer=null,cloudInterval=null,cloudConflict=false,cloudRemote=null,cloudEpoch=0,cloudRefreshPromise=null;
 function cloudSnapshot(){var out={};CLOUD_FIELDS.forEach(function(k){out[k]=state[k]});return out}
 function cloudFingerprint(value){return JSON.stringify(CLOUD_FIELDS.map(function(k){return value[k]}))}
