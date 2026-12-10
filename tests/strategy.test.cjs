@@ -146,6 +146,19 @@ test("finished accounts stay counted when range shrinks",()=>{
  s.harvestThrough="";s.livePrice=10;const q=t.plan();[1,2,3].forEach(n=>assert(q.picked.includes(n),"auto keeps "+n));
 });
 
+// 5-5. 해가 바뀌면 작년 체크는 무시
+test("last year's checks are ignored",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:30670000,taxFxRate:1314,takeProfitMode:"fixed",takeProfitPct:10,harvestThrough:"E3-30"});
+ const y=t.dates(2026).year;const cur=new Date().getFullYear();
+ s.harvestDone=[{a:1,loss:999999,p:32,y:cur-1},{a:2,loss:888888,p:32,y:cur}];
+ const p=t.plan();near(p.accounts[1].plKrw,-888888,"this year locked");assert(p.accounts[0].plKrw!==-999999,"last year ignored");
+ t.render();assert(elems.taxRunProgress.textContent.startsWith("1/"),elems.taxRunProgress.textContent);
+ // 새로 체크하면 작년 기록은 정리
+ const cb=elems.taxRunList.children.find(c=>c.children&&c.children[0]&&c.children[0].type==="checkbox"&&!c.children[0].checked).children[0];
+ cb.checked=true;cb.handlers.change();assert(s.harvestDone.every(o=>o.y===cur),"stale cleared");
+});
+
 // 6. 순이익이 공제보다 작으면 공제 채우기
 test("deduction fill when gains are small",()=>{
  const {t}=device();Object.assign(t.state(),{livePrice:300,heldThrough:"E1-06",taxRealizedKrw:1000000,taxDeductionKrw:2500000});
