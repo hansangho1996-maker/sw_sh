@@ -133,6 +133,19 @@ test("fit target, account stepping and run checklist",()=>{
  assert(t.fields.includes("harvestDone"),"synced");
 });
 
+// 5-4. 완료한 계좌는 범위를 줄이거나 자동 모드로 바꿔도 계속 포함
+test("finished accounts stay counted when range shrinks",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:30670000,taxDeductionKrw:2500000,taxBufferPct:10,taxFxRate:1314,takeProfitMode:"fixed",takeProfitPct:10,harvestThrough:"E3-30"});
+ t.render();for(let i=0;i<3;i++){const cb=elems.taxRunList.children[i].children[0];cb.checked=true;cb.handlers.change()}
+ const locked=s.harvestDone.reduce((x,o)=>x+o.loss,0);
+ s.harvestThrough="E1-03";const p=t.plan();
+ assert(JSON.stringify(p.picked)==="[1,2,3]","done accounts kept "+p.picked);near(p.pickedLossKrw,locked,"locked total");
+ assert(!p.accounts[1].partial,"no partial for done");
+ // 가격이 크게 내려 목표가 앞 계좌만으로 채워져도 완료 계좌는 포함
+ s.harvestThrough="";s.livePrice=10;const q=t.plan();[1,2,3].forEach(n=>assert(q.picked.includes(n),"auto keeps "+n));
+});
+
 // 6. 순이익이 공제보다 작으면 공제 채우기
 test("deduction fill when gains are small",()=>{
  const {t}=device();Object.assign(t.state(),{livePrice:300,heldThrough:"E1-06",taxRealizedKrw:1000000,taxDeductionKrw:2500000});

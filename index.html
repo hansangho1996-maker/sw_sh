@@ -1000,9 +1000,10 @@ function computeTaxPlan(d){
     // 직접 지정: E1-01부터 지정한 세트까지 (계좌 안에서는 먼저 산 세트부터 = 선입선출 순서와 같음)
     var net=0;
     list.forEach(function(a){
-      a.pickSets=a.sets.filter(function(x){return x.inRange});
+      // 이미 완료한 계좌는 범위를 줄여도 빠지지 않는다 (이미 팔아서 손실이 확정됨)
+      a.pickSets=a.locked?a.sets:a.sets.filter(function(x){return x.inRange});
       if(a.pickSets.length){
-        a.pick="loss";a.partial=a.pickSets.length<a.sets.length;plan.picked.push(a.account);
+        a.pick="loss";a.partial=!a.locked&&a.pickSets.length<a.sets.length;plan.picked.push(a.account);
         a.pickPlKrw=a.locked?a.plKrw:a.pickSets.reduce(function(t,x){return t+x.plUsd},0)*fx;
         net+=a.pickPlKrw;plan.pickedSetCount+=a.pickSets.length;a.cum=-net;
       }else a.cum=null;
@@ -1011,7 +1012,7 @@ function computeTaxPlan(d){
     plan.taxAfter=Math.max(0,state.taxRealizedKrw+net-state.taxDeductionKrw)*0.22;
   }else if(target>0){
     list.forEach(function(a){
-      if(cum<target&&(a.plKrw<0||a.locked)){cum+=-a.plKrw;a.pick="loss";a.pickSets=a.sets;a.pickPlKrw=a.plKrw;plan.picked.push(a.account);plan.pickedSetCount+=a.sets.length}
+      if(a.locked||(cum<target&&a.plKrw<0)){cum+=-a.plKrw;a.pick="loss";a.pickSets=a.sets;a.pickPlKrw=a.plKrw;plan.picked.push(a.account);plan.pickedSetCount+=a.sets.length}
       a.cum=a.pick?cum:null;
     });
     plan.pickedLossKrw=cum;
