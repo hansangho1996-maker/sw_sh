@@ -554,7 +554,11 @@ function normalizeState(value){
   s.taxFxRate=finitePositive(s.taxFxRate,DEFAULT_STATE.taxFxRate);
   s.heldThrough=parseSetLabel(s.heldThrough)?String(s.heldThrough).trim().toUpperCase():"";
   s.harvestThrough=parseSetLabel(s.harvestThrough)?String(s.harvestThrough).trim().toUpperCase():"";
-  s.harvestDone=Array.isArray(s.harvestDone)?s.harvestDone.map(Number).filter(function(n,i,a){return Number.isInteger(n)&&n>=1&&n<=1000&&a.indexOf(n)===i}).slice(0,500):[];
+  var seenDone={};
+  s.harvestDone=Array.isArray(s.harvestDone)?s.harvestDone.map(function(x){
+    var o=x&&typeof x==="object"?x:{a:x},a=Number(o.a),loss=Number(o.loss),pr=Number(o.p);
+    return {a:a,loss:o.loss!==undefined&&o.loss!==null&&Number.isFinite(loss)?loss:null,p:Number.isFinite(pr)&&pr>0?pr:null};
+  }).filter(function(o){if(!Number.isInteger(o.a)||o.a<1||o.a>1000||seenDone[o.a])return false;seenDone[o.a]=true;return true}).slice(0,500):[];
   s.version=7;
   return s;
 }
@@ -982,6 +986,9 @@ function computeTaxPlan(d){
   var list=Object.keys(map).map(function(k){var a=map[k];a.plKrw=a.plUsd*fx;return a});
   // E1-01(계좌 1)부터 차례대로
   list.sort(function(x,y){return x.account-y.account});
+  // 완료 체크한 계좌는 체크 시점의 손실로 고정 (이후 가격이 움직여도 바뀌지 않음)
+  var doneMap={};state.harvestDone.forEach(function(o){doneMap[o.a]=o});
+  list.forEach(function(a){var dn=doneMap[a.account];if(dn&&dn.loss!==null){a.locked=true;a.plKrw=-dn.loss}});
   // 직접 지정용: 계좌 경계(각 계좌의 마지막 세트)와 목표를 채우는 최소 범위
   plan.boundaries=list.map(function(a){return a.labels[a.labels.length-1]});
   if(target>0){
@@ -996,7 +1003,7 @@ function computeTaxPlan(d){
       a.pickSets=a.sets.filter(function(x){return x.inRange});
       if(a.pickSets.length){
         a.pick="loss";a.partial=a.pickSets.length<a.sets.length;plan.picked.push(a.account);
-        a.pickPlKrw=a.pickSets.reduce(function(t,x){return t+x.plUsd},0)*fx;
+        a.pickPlKrw=a.locked?a.plKrw:a.pickSets.reduce(function(t,x){return t+x.plUsd},0)*fx;
         net+=a.pickPlKrw;plan.pickedSetCount+=a.pickSets.length;a.cum=-net;
       }else a.cum=null;
     });
@@ -1004,7 +1011,7 @@ function computeTaxPlan(d){
     plan.taxAfter=Math.max(0,state.taxRealizedKrw+net-state.taxDeductionKrw)*0.22;
   }else if(target>0){
     list.forEach(function(a){
-      if(cum<target&&a.plKrw<0){cum+=-a.plKrw;a.pick="loss";a.pickSets=a.sets;a.pickPlKrw=a.plKrw;plan.picked.push(a.account);plan.pickedSetCount+=a.sets.length}
+      if(cum<target&&(a.plKrw<0||a.locked)){cum+=-a.plKrw;a.pick="loss";a.pickSets=a.sets;a.pickPlKrw=a.plKrw;plan.picked.push(a.account);plan.pickedSetCount+=a.sets.length}
       a.cum=a.pick?cum:null;
     });
     plan.pickedLossKrw=cum;
@@ -1047,7 +1054,7 @@ function renderTax(d){
   var dl=plan.dates;
   text("taxDeadline",dl.year+"년 마감: 미국 "+dl.lastLabel+" 정규장 매도분까지 올해 결제(국내 결제일 12월 31일). 실수 대비 권장일은 미국 "+dl.recommendedLabel+"입니다(한국시간 그날 밤 23:30 개장). 미국 휴장일은 반영하지 않았으니 12월 초 증권사 공지로 확인하세요.");
   var warn=el("taxWarning"),msg="";
-  if(!(plan.price>0))msg="현재가가 필요합니다. 현황 탭에서 시세를 갱신하거나 전략 설정에서 현재가를 직접 입력하세요.";
+  if(!(plan.price>0))msg="위 '기준가' 칸에 SOXL 현재가를 넣어 주세요.";
   else if(!plan.heldMode)msg="보유 세트를 알 수 없습니다.";
   else if(plan.mode==="manual"&&plan.target>0&&plan.pickedLossKrw<plan.target)msg="E1-01 ~ "+plan.manualLabel+" 매도 손실이 목표보다 "+wonText(plan.target-plan.pickedLossKrw)+" 부족합니다. 마지막 세트를 더 뒤로 잡으세요.";
   else if(plan.target>0&&plan.mode!=="manual"&&plan.pickedLossKrw<plan.target)msg="평가손실이 목표보다 "+wonText(plan.target-plan.pickedLossKrw)+" 부족합니다. 전부 매도해도 세금이 일부 남습니다.";
@@ -1078,19 +1085,21 @@ function renderTax(d){
   });
   renderTaxRunList(plan);
 }
+function doneIndex(account){for(var i=0;i<state.harvestDone.length;i++)if(state.harvestDone[i].a===account)return i;return -1}
 function orderPrice(v){return "$"+(Math.ceil(v*100-1e-6)/100).toFixed(2)}
 function renderTaxRunList(plan){
   var box=el("taxRunList");box.textContent="";
   var picked=plan.accounts.filter(function(a){return a.pick==="loss"}),done=0,doneLoss=0,nextMarked=false;
   if(!picked.length){var empty=document.createElement("p");empty.className="calc-note";empty.textContent="매도할 계좌가 없습니다.";box.appendChild(empty)}
   picked.forEach(function(a){
-    var isDone=state.harvestDone.indexOf(a.account)>=0;if(isDone){done++;doneLoss+=-(a.pickPlKrw||0)}
+    var isDone=doneIndex(a.account)>=0;if(isDone){done++;doneLoss+=-(a.pickPlKrw||0)}
     var item=document.createElement("label");item.className="run-item"+(isDone?" done":"")+(!isDone&&!nextMarked?" next":"");
     if(!isDone&&!nextMarked)nextMarked=true;
     var cb=document.createElement("input");cb.type="checkbox";cb.checked=isDone;cb.setAttribute("aria-label","계좌 "+a.account+" 완료");
     cb.addEventListener("change",function(){
-      var i=state.harvestDone.indexOf(a.account);
-      if(cb.checked&&i<0)state.harvestDone.push(a.account);else if(!cb.checked&&i>=0)state.harvestDone.splice(i,1);
+      var i=doneIndex(a.account);
+      if(cb.checked&&i<0)state.harvestDone.push({a:a.account,loss:-(a.pickPlKrw||0),p:plan.price>0?plan.price:null});
+      else if(!cb.checked&&i>=0)state.harvestDone.splice(i,1);
       render();saveState();
     });
     var main=document.createElement("div");main.className="run-main";
@@ -1099,7 +1108,8 @@ function renderTaxRunList(plan){
     head.textContent="계좌 "+a.account+" · "+(sets.length>1?sets[0].label+" ~ "+sets[sets.length-1].label:sets[0].label)+(a.partial?" ("+sets.length+"세트만)":"");
     var sub=document.createElement("div");sub.className="run-sub";
     var lossK=-(a.pickPlKrw||0);
-    sub.textContent=(isDone?"완료 · ":"앱 계산 "+qty+"주 · ")+(lossK>=0?"손실 ":"이익 ")+wonText(Math.abs(lossK))+(a.cum&&!isDone?" · 누적 손실 "+wonText(a.cum):"");
+    var dn=isDone?state.harvestDone[doneIndex(a.account)]:null;
+    sub.textContent=(isDone?"완료"+(dn&&dn.p?" ($"+dn.p.toFixed(2)+" 기준 고정)":"")+" · ":"앱 계산 "+qty+"주 · ")+(lossK>=0?"손실 ":"이익 ")+wonText(Math.abs(lossK))+(a.cum&&!isDone?" · 누적 손실 "+wonText(a.cum):"");
     main.appendChild(head);main.appendChild(sub);
     if(!isDone){
       var sell=document.createElement("div");sell.className="run-sell";
@@ -1108,7 +1118,8 @@ function renderTaxRunList(plan){
     }
     item.appendChild(cb);item.appendChild(main);box.appendChild(item);
   });
-  text("taxRunProgress",picked.length?done+"/"+picked.length+" 완료 · 손실 "+wonText(doneLoss)+" 확정":"—");
+  var left=Math.max(0,plan.target-doneLoss);
+  text("taxRunProgress",picked.length?done+"/"+picked.length+" 완료 · 손실 "+wonText(doneLoss)+" 확정"+(plan.target>0?" · 남은 목표 "+wonText(left):""):"—");
 }
 function renderPage(){
   PAGES.forEach(function(page){

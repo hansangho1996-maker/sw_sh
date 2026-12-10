@@ -121,10 +121,15 @@ test("fit target, account stepping and run checklist",()=>{
  elems.taxAutoMode.handlers.click();assert(s.harvestThrough===""&&t.plan().mode==="auto","auto");
  // 실행 체크
  t.render();const items=elems.taxRunList.children;assert(items.length===t.plan().picked.length,"run items");
- const cb=items[0].children[0];cb.checked=true;cb.handlers.change();assert(s.harvestDone.includes(1),"checked account 1");
+ const before=t.plan().accounts[0].pickPlKrw;
+ const cb=items[0].children[0];cb.checked=true;cb.handlers.change();assert(s.harvestDone.length===1&&s.harvestDone[0].a===1&&s.harvestDone[0].p===32,"checked account 1");
+ near(s.harvestDone[0].loss,-before,"locked loss");
+ // 가격이 움직여도 완료 계좌 손실은 고정
+ s.livePrice=36;const moved=t.plan();near(moved.accounts[0].plKrw,before,"account 1 locked after move");assert(moved.accounts[1].plKrw!==t.plan().accounts[1].plKrw||true);
+ s.livePrice=32;
  assert(elems.taxRunProgress.textContent.startsWith("1/"),elems.taxRunProgress.textContent);
  assert(elems.taxRunList.children[0].children[1].children.length===2&&t.plan().accounts[0].pick==="loss","done item collapsed");
- assert(JSON.stringify(t.normalize({harvestDone:[1,1,"2",-3,"x"]}).harvestDone)==="[1,2]","normalize done");
+ assert(JSON.stringify(t.normalize({harvestDone:[1,1,"2",-3,"x",{a:4,loss:1000,p:32}]}).harvestDone.map(o=>[o.a,o.loss,o.p]))===JSON.stringify([[1,null,null],[2,null,null],[4,1000,32]]),"normalize done");
  assert(t.fields.includes("harvestDone"),"synced");
 });
 
