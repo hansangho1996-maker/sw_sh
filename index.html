@@ -85,7 +85,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .run-item .run-head{font-weight:800}
 .run-item .run-sub{font-size:12px;color:var(--muted);margin-top:2px}
 .run-item .run-sell{font-size:12px;margin-top:4px;line-height:1.6}
-.run-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;font-weight:800}
+.run-summary{display:flex;flex-direction:column;gap:3px;margin-top:14px;font-weight:800}
+.run-summary #taxRunProgress{font-size:13px;color:var(--green);font-variant-numeric:tabular-nums}
 .atr-panel{margin-top:12px;padding:13px 14px;border-radius:13px;background:#f2f7ff;border:1px solid #ccddf5}
 .atr-panel[hidden]{display:none}
 .atr-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
@@ -557,7 +558,8 @@ function normalizeState(value){
   var seenDone={};
   s.harvestDone=Array.isArray(s.harvestDone)?s.harvestDone.map(function(x){
     var o=x&&typeof x==="object"?x:{a:x},a=Number(o.a),loss=Number(o.loss),pr=Number(o.p);
-    return {a:a,loss:o.loss!==undefined&&o.loss!==null&&Number.isFinite(loss)?loss:null,p:Number.isFinite(pr)&&pr>0?pr:null};
+    var y=Number(o.y);
+    return {a:a,loss:o.loss!==undefined&&o.loss!==null&&Number.isFinite(loss)?loss:null,p:Number.isFinite(pr)&&pr>0?pr:null,y:Number.isInteger(y)&&y>2000?y:null};
   }).filter(function(o){if(!Number.isInteger(o.a)||o.a<1||o.a>1000||seenDone[o.a])return false;seenDone[o.a]=true;return true}).slice(0,500):[];
   s.version=7;
   return s;
@@ -987,7 +989,7 @@ function computeTaxPlan(d){
   // E1-01(계좌 1)부터 차례대로
   list.sort(function(x,y){return x.account-y.account});
   // 완료 체크한 계좌는 체크 시점의 손실로 고정 (이후 가격이 움직여도 바뀌지 않음)
-  var doneMap={};state.harvestDone.forEach(function(o){doneMap[o.a]=o});
+  var doneMap={};activeDone().forEach(function(o){doneMap[o.a]=o});
   list.forEach(function(a){var dn=doneMap[a.account];if(dn&&dn.loss!==null){a.locked=true;a.plKrw=-dn.loss}});
   // 직접 지정용: 계좌 경계(각 계좌의 마지막 세트)와 목표를 채우는 최소 범위
   plan.boundaries=list.map(function(a){return a.labels[a.labels.length-1]});
@@ -1043,7 +1045,7 @@ function taxStep(dir){
 function renderTax(d){
   var plan=computeTaxPlan(d),tbody=el("taxRows");
   tbody.textContent="";
-  text("taxRealizedHelp",state.taxRealizedKrw?"= "+(state.taxRealizedKrw/10000).toLocaleString("ko-KR",{maximumFractionDigits:1})+"만원":"두 증권사 양도세 조회 화면의 실현손익 합계");
+  text("taxRealizedHelp",(state.taxRealizedKrw?"= "+(state.taxRealizedKrw/10000).toLocaleString("ko-KR",{maximumFractionDigits:1})+"만원 · ":"")+"절세 매도를 시작하기 전 금액으로 두세요. 매도 후 증권사 화면 금액으로 바꾸면 손실이 두 번 빠집니다.");
   text("taxPriceHelp",plan.price>0?(state.marketLastUpdated?"마지막 갱신 "+new Date(state.marketLastUpdated).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"직접 입력값"):"실행 직전 가격을 넣으세요");
   if(document.activeElement!==el("taxLivePrice"))el("taxLivePrice").value=plan.price>0?plan.price:"";
   text("taxSuggestHelp",plan.suggestLabel?"목표를 채우는 최소 범위: E1-01 ~ "+plan.suggestLabel+" (손실 약 "+wonText(plan.suggestLossKrw)+")":(plan.target>0&&plan.price>0?"보유 세트를 모두 팔아도 목표에 못 미칩니다.":""));
@@ -1086,7 +1088,11 @@ function renderTax(d){
   });
   renderTaxRunList(plan);
 }
-function doneIndex(account){for(var i=0;i<state.harvestDone.length;i++)if(state.harvestDone[i].a===account)return i;return -1}
+function taxYear(){return Number(nyParts().year)||new Date().getFullYear()}
+// 올해 체크만 유효 (해가 바뀌면 작년 체크는 자동으로 무시)
+function isActiveDone(o){return !o.y||o.y===taxYear()}
+function activeDone(){return state.harvestDone.filter(isActiveDone)}
+function doneIndex(account){for(var i=0;i<state.harvestDone.length;i++)if(state.harvestDone[i].a===account&&isActiveDone(state.harvestDone[i]))return i;return -1}
 function orderPrice(v){return "$"+(Math.ceil(v*100-1e-6)/100).toFixed(2)}
 function renderTaxRunList(plan){
   var box=el("taxRunList");box.textContent="";
@@ -1099,9 +1105,14 @@ function renderTaxRunList(plan){
     var cb=document.createElement("input");cb.type="checkbox";cb.checked=isDone;cb.setAttribute("aria-label","계좌 "+a.account+" 완료");
     cb.addEventListener("change",function(){
       var i=doneIndex(a.account);
-      if(cb.checked&&i<0)state.harvestDone.push({a:a.account,loss:-(a.pickPlKrw||0),p:plan.price>0?plan.price:null});
-      else if(!cb.checked&&i>=0)state.harvestDone.splice(i,1);
+      if(cb.checked&&i<0){
+        state.harvestDone=activeDone();
+        state.harvestDone.push({a:a.account,loss:-(a.pickPlKrw||0),p:plan.price>0?plan.price:null,y:taxYear()});
+      }else if(!cb.checked&&i>=0)state.harvestDone.splice(i,1);
       render();saveState();
+      // 다음 할 계좌를 화면 가운데로
+      var next=el("taxRunList").querySelector?el("taxRunList").querySelector(".run-item.next"):null;
+      if(cb.checked&&next&&typeof next.scrollIntoView==="function")next.scrollIntoView({block:"center",behavior:"smooth"});
     });
     var main=document.createElement("div");main.className="run-main";
     var sets=a.pickSets,qty=sets.reduce(function(t,x){return t+x.qty},0);
@@ -1120,6 +1131,8 @@ function renderTaxRunList(plan){
     item.appendChild(cb);item.appendChild(main);box.appendChild(item);
   });
   var left=Math.max(0,plan.target-doneLoss);
+  var stale=state.harvestDone.length-activeDone().length;
+  if(stale>0){var note=document.createElement("p");note.className="calc-note";note.textContent="작년 체크 기록 "+stale+"개는 올해 계산에서 빠졌습니다. '체크 모두 지우기'로 정리하세요.";box.insertBefore?box.insertBefore(note,box.firstChild):box.appendChild(note)}
   text("taxRunProgress",picked.length?done+"/"+picked.length+" 완료 · 손실 "+wonText(doneLoss)+" 확정"+(plan.target>0?" · 남은 목표 "+wonText(left):""):"—");
 }
 function renderPage(){
