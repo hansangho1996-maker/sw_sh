@@ -12,7 +12,7 @@ class E{constructor(){this.value="";this.checked=false;this.children=[];this.sty
  addEventListener(k,f){this.handlers[k]=f}click(){this.handlers.click?.({target:this});return this.onclick?.()}remove(){}}
 function device(){
  const elems={};for(const m of h.matchAll(/id="([^"]+)"/g))elems[m[1]]=new E();
- const doc={getElementById:id=>{assert(elems[id],"Missing element "+id);return elems[id]},createElement:()=>new E(),querySelectorAll:()=>elems.engineTabs.children,addEventListener(){},hidden:false,body:new E(),activeElement:null};
+ const doc={getElementById:id=>{assert(elems[id],"Missing element "+id);return elems[id]},createElement:()=>new E(),createTextNode:v=>{const n=new E();n.textContent=v;return n},querySelectorAll:()=>elems.engineTabs.children,addEventListener(){},hidden:false,body:new E(),activeElement:null};
  const memory=new Map(),ls={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
  const win={addEventListener(){},setInterval(){},clearInterval(){},confirm:()=>true,alert(){},scrollTo(){}};
  const script=source.replace(/\}\)\(\);\s*$/,'return {state:()=>state,derive:getDerivedState,render,updateForm,normalize:normalizeState,plan:computeTaxPlan,dates:harvestDates,validateRow:cloudValidateRow,fields:CLOUD_FIELDS};})();').replace("(function(){","return (function(){");
@@ -102,6 +102,30 @@ test("manual harvest range sells E1-01 through the chosen set",()=>{
  s.harvestThrough="";assert(t.plan().mode==="auto","auto again");
  // 잘못된 값은 정규화에서 제거
  assert(t.normalize({harvestThrough:"bad"}).harvestThrough==="","normalize");
+});
+
+// 5-3. 목표 맞추기 · 계좌 단위 이동 · 실행 체크
+test("fit target, account stepping and run checklist",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:30670000,taxDeductionKrw:2500000,taxBufferPct:10,taxFxRate:1314,takeProfitMode:"fixed",takeProfitPct:10});
+ const p=t.plan();assert(p.suggestLabel&&p.suggestLossKrw>=p.target,"suggestion meets target");
+ // 제안 범위 = 그 계좌 끝, 한 계좌 전은 목표 미달
+ const idx=p.boundaries.indexOf(p.suggestLabel);assert(idx>0,"boundary index");
+ elems.taxFitTarget.handlers.click();assert(s.harvestThrough===p.suggestLabel,"fit applied");
+ const q=t.plan();assert(q.pickedLossKrw>=q.target,"manual meets target");
+ elems.taxStepPrev.handlers.click();assert(s.harvestThrough===p.boundaries[idx-1],"step back");assert(t.plan().pickedLossKrw<q.target,"one less is short");
+ elems.taxStepNext.handlers.click();elems.taxStepNext.handlers.click();assert(s.harvestThrough===p.boundaries[idx+1],"step forward");
+ // 계좌 중간(E2-05)에서 '더' → 그 계좌 끝(E2-06)
+ s.harvestThrough="E2-05";elems.taxStepNext.handlers.click();assert(s.harvestThrough==="E2-06","mid to end "+s.harvestThrough);
+ s.harvestThrough="E2-05";elems.taxStepPrev.handlers.click();assert(s.harvestThrough==="E2-03","mid back "+s.harvestThrough);
+ elems.taxAutoMode.handlers.click();assert(s.harvestThrough===""&&t.plan().mode==="auto","auto");
+ // 실행 체크
+ t.render();const items=elems.taxRunList.children;assert(items.length===t.plan().picked.length,"run items");
+ const cb=items[0].children[0];cb.checked=true;cb.handlers.change();assert(s.harvestDone.includes(1),"checked account 1");
+ assert(elems.taxRunProgress.textContent.startsWith("1/"),elems.taxRunProgress.textContent);
+ assert(elems.taxRunList.children[0].children[1].children.length===2&&t.plan().accounts[0].pick==="loss","done item collapsed");
+ assert(JSON.stringify(t.normalize({harvestDone:[1,1,"2",-3,"x"]}).harvestDone)==="[1,2]","normalize done");
+ assert(t.fields.includes("harvestDone"),"synced");
 });
 
 // 6. 순이익이 공제보다 작으면 공제 채우기
