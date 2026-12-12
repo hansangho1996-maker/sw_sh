@@ -183,6 +183,19 @@ test("rebuy ledger records sets and later sales",()=>{
  assert(n.length===1&&n[0].l==="E1-02"&&n[0].sp===null,"normalize lots");assert(t.fields.includes("harvestLots"),"synced");
 });
 
+// 5-7. 재매수 필요 달러 + 환율 자동/수동
+test("rebuy dollars and fx auto flag",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{livePrice:32,heldThrough:"E4-30",taxRealizedKrw:30670000,taxFxRate:1314,takeProfitMode:"fixed",takeProfitPct:10,harvestThrough:"E1-06"});
+ t.render();const d=t.derive();const q=d.engines[0].rows.slice(0,6).reduce((x,r)=>x+r.quantity,0);
+ assert(elems.taxRebuyUsd.textContent.replace(/[^0-9]/g,"")===String(Math.ceil(q*32)),"rebuy usd "+elems.taxRebuyUsd.textContent+" vs "+q*32);
+ const cb=elems.taxRunList.children[0].children[0];cb.checked=true;cb.handlers.change();
+ assert(elems.taxRebuyUsd.textContent.includes("남은"),"left shown");
+ assert(s.taxFxAuto===true,"auto by default");elems.taxFxRate.value="1320";elems.taxFxRate.handlers.input.forEach?0:0;
+ assert(t.normalize({taxFxAuto:false}).taxFxAuto===false&&t.normalize({}).taxFxAuto===true,"normalize fx flag");
+ assert(t.fields.includes("taxFxAuto"),"synced");
+});
+
 // 6. 순이익이 공제보다 작으면 공제 채우기
 test("deduction fill when gains are small",()=>{
  const {t}=device();Object.assign(t.state(),{livePrice:300,heldThrough:"E1-06",taxRealizedKrw:1000000,taxDeductionKrw:2500000});

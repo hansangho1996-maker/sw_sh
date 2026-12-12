@@ -350,7 +350,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
     <div class="field"><label for="taxLivePrice">기준가 · SOXL 현재가 ($)</label><input id="taxLivePrice" type="number" inputmode="decimal" min="0" step="0.01"><span id="taxPriceHelp" class="field-help"></span></div>
     <div class="field"><label for="taxDeductionKrw">기본공제 (원)</label><input id="taxDeductionKrw" type="number" inputmode="numeric" min="0" step="10000" value="2500000"></div>
     <div class="field"><label for="taxBufferPct">여유분 (%)</label><input id="taxBufferPct" type="number" inputmode="decimal" min="0" max="100" step="1" value="10"></div>
-    <div class="field"><label for="taxFxRate">환율 (원/달러)</label><input id="taxFxRate" type="number" inputmode="decimal" min="1" step="1" value="1450"></div>
+    <div class="field"><label for="taxFxRate">환율 (원/달러)</label><input id="taxFxRate" type="number" inputmode="decimal" min="1" step="0.01" value="1450"><span id="taxFxHelp" class="field-help"></span><div class="step-row"><button id="taxFxAutoBtn" class="btn" type="button">환율 자동으로 받기</button></div></div>
     <div class="field"><label for="heldThrough">보유 마지막 세트 (선택)</label><input id="heldThrough" type="text" autocomplete="off" placeholder="예: E4-30 · 비우면 현재가로 추정"></div>
     <div class="field wide"><label for="harvestThrough">매도할 마지막 세트 (직접 지정) · E1-01부터 이 세트까지 매도·재매수</label><input id="harvestThrough" type="text" autocomplete="off" placeholder="예: E3-15 · 비우면 목표 손실까지 자동 선택">
       <div class="step-row"><button id="taxStepPrev" class="btn" type="button">◀ 계좌 하나 빼기</button><button id="taxStepNext" class="btn" type="button">계좌 하나 더 ▶</button><button id="taxFitTarget" class="btn primary" type="button">목표에 맞추기</button><button id="taxAutoMode" class="btn" type="button">자동으로</button></div>
@@ -360,6 +360,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
     <div class="calc-item"><span>목표 손실 (여유분 포함)</span><b id="taxTarget">—</b></div>
     <div class="calc-item"><span>매도할 계좌</span><b id="taxPickedCount">—</b></div>
     <div class="calc-item"><span>예상 실현손실</span><b id="taxPickedLoss">—</b></div>
+    <div class="calc-item"><span>재매수에 필요한 달러</span><b id="taxRebuyUsd">—</b></div>
     <div class="calc-item"><span>예상 세금 (전 → 후)</span><b id="taxBeforeAfter">—</b></div>
   </div>
   <p id="taxDeadline" class="calc-note"></p>
@@ -491,6 +492,8 @@ var DEFAULT_STATE={
   taxDeductionKrw:2500000,
   taxBufferPct:10,
   taxFxRate:1450,
+  taxFxAuto:true,
+  taxFxUpdated:"",
   heldThrough:"",
   harvestThrough:"",
   harvestDone:[],
@@ -560,6 +563,8 @@ function normalizeState(value){
   var buffer=Number(s.taxBufferPct);
   s.taxBufferPct=Number.isFinite(buffer)&&buffer>=0&&buffer<=100?buffer:DEFAULT_STATE.taxBufferPct;
   s.taxFxRate=finitePositive(s.taxFxRate,DEFAULT_STATE.taxFxRate);
+  s.taxFxAuto=s.taxFxAuto!==false;
+  s.taxFxUpdated=typeof s.taxFxUpdated==="string"?s.taxFxUpdated:"";
   s.heldThrough=parseSetLabel(s.heldThrough)?String(s.heldThrough).trim().toUpperCase():"";
   s.harvestThrough=parseSetLabel(s.harvestThrough)?String(s.harvestThrough).trim().toUpperCase():"";
   var seenDone={};
@@ -707,10 +712,20 @@ async function refreshLivePrice(){
   var price=Number(data.price);if(!Number.isFinite(price)||price<=0)throw new Error("현재가를 읽지 못했습니다.");
   observePrice(price);return price;
 }
+async function refreshFxRate(force){
+  var last=state.taxFxUpdated?Date.parse(state.taxFxUpdated):0;
+  if(!force&&(!state.taxFxAuto||(last&&Date.now()-last<3600000)))return null;
+  var data=await fetchTD("price",{symbol:"USD/KRW"});
+  var rate=Number(data.price);if(!Number.isFinite(rate)||rate<500||rate>5000)throw new Error("환율을 읽지 못했습니다.");
+  state.taxFxRate=Math.round(rate*100)/100;state.taxFxAuto=true;state.taxFxUpdated=new Date().toISOString();
+  return rate;
+}
 async function refreshMarketData(includeAtr){
   if(marketBusy)return;marketBusy=true;setMarketStatus("갱신 중…","");el("refreshMarketBtn").disabled=true;
   try{
     var tasks=[refreshLivePrice()];if(state.atrFetchDay!==nyDateString()||!state.atrDataDate)tasks.push(refreshAtrData());
+    // 환율은 실패해도 시세 갱신을 막지 않는다
+    tasks.push(refreshFxRate(false).catch(function(){return null}));
     await Promise.all(tasks);
     state.marketLastUpdated=new Date().toISOString();
     setMarketStatus("API 시세 수신 · 지연 여부는 계약 기준","good");
@@ -1060,6 +1075,13 @@ function renderTax(d){
   text("taxRealizedHelp",(state.taxRealizedKrw?"= "+(state.taxRealizedKrw/10000).toLocaleString("ko-KR",{maximumFractionDigits:1})+"만원 · ":"")+"절세 매도를 시작하기 전 금액으로 두세요. 매도 후 증권사 화면 금액으로 바꾸면 손실이 두 번 빠집니다.");
   text("taxPriceHelp",plan.price>0?(state.marketLastUpdated?"마지막 갱신 "+new Date(state.marketLastUpdated).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"직접 입력값"):"실행 직전 가격을 넣으세요");
   if(document.activeElement!==el("taxLivePrice"))el("taxLivePrice").value=plan.price>0?plan.price:"";
+  var fxWhen=state.taxFxUpdated?new Date(state.taxFxUpdated).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+  text("taxFxHelp",state.taxFxAuto&&fxWhen?"자동 · "+fxWhen+" 기준 (시세 갱신 때 1시간마다)":state.taxFxAuto?"시세를 갱신하면 자동으로 들어옵니다":"직접 입력값 · 자동으로 바꾸려면 아래 버튼");
+  if(document.activeElement!==el("taxFxRate"))el("taxFxRate").value=state.taxFxRate;
+  var rebuyAll=0,rebuyLeft=0;
+  plan.accounts.forEach(function(a){if(a.pick!=="loss")return;var v=a.pickSets.reduce(function(t,x){return t+x.qty},0)*plan.price;rebuyAll+=v;if(doneIndex(a.account)<0)rebuyLeft+=v});
+  plan.rebuyUsd=rebuyAll;plan.rebuyLeftUsd=rebuyLeft;
+  text("taxRebuyUsd",plan.price>0&&rebuyAll>0?money.format(Math.ceil(rebuyAll))+(rebuyLeft<rebuyAll?" (남은 "+money.format(Math.ceil(rebuyLeft))+")":""):"—");
   text("taxSuggestHelp",plan.suggestLabel?"목표를 채우는 최소 범위: E1-01 ~ "+plan.suggestLabel+" (손실 약 "+wonText(plan.suggestLossKrw)+")":(plan.target>0&&plan.price>0?"보유 세트를 모두 팔아도 목표에 못 미칩니다.":""));
   text("taxTarget",plan.target>0?wonText(plan.target):(plan.fillGapKrw>0?"없음 · 공제 여유 "+wonText(plan.fillGapKrw):"없음"));
   var showPick=plan.mode==="manual"||plan.target>0;
@@ -1298,6 +1320,14 @@ function bindControls(){
   setNumberFromInput("taxRealizedKrw","taxRealizedKrw",-1e15,false,false);
   setNumberFromInput("taxDeductionKrw","taxDeductionKrw",0,false,false);
   setNumberFromInput("taxFxRate","taxFxRate",1,false,false);
+  el("taxFxRate").addEventListener("input",function(){if(el("taxFxRate").value!==""&&Number(el("taxFxRate").value)>0)state.taxFxAuto=false});
+  el("taxFxAutoBtn").addEventListener("click",async function(){
+    if(!getMarketApiKey()){text("taxFxHelp","시세 API 키가 있어야 자동으로 받을 수 있습니다 (전략 설정).");return}
+    el("taxFxAutoBtn").disabled=true;text("taxFxHelp","환율 받는 중…");
+    try{await refreshFxRate(true);updateForm();render();saveState()}
+    catch(e){text("taxFxHelp",e.message||"환율을 받지 못했습니다.")}
+    finally{el("taxFxAutoBtn").disabled=false}
+  });
   el("engineDropPct").addEventListener("input",function(){
     var v=Number(el("engineDropPct").value);
     if(el("engineDropPct").value===""||!Number.isFinite(v)||v<5||v>90)return;
@@ -1420,7 +1450,7 @@ var CLOUD_OWNER_KEY="sandwich-account-owner-v1";
 var CLOUD_BACKUP_KEY="sandwich-before-cloud-import-v1";
 var CLOUD_REQUIRED_FIELDS=["currentCapital","refHigh","engineCount","setsPerEngine","takeProfitMode","takeProfitPct","autoSetAmount","manualSetAmount","totalRealizedProfit","growthBaseProfit","atr14","atrPrevClose","atrDataDate"];
 // v7 항목: 이전 버전이 저장한 계정 데이터에는 없을 수 있으므로 필수로 검사하지 않음
-var CLOUD_FIELDS=CLOUD_REQUIRED_FIELDS.concat(["engineDropPct","engineSetsOverride","engineDropOverride","setsPerAccount","taxRealizedKrw","taxDeductionKrw","taxBufferPct","taxFxRate","heldThrough","harvestThrough","harvestDone","harvestLots"]);
+var CLOUD_FIELDS=CLOUD_REQUIRED_FIELDS.concat(["engineDropPct","engineSetsOverride","engineDropOverride","setsPerAccount","taxRealizedKrw","taxDeductionKrw","taxBufferPct","taxFxRate","taxFxAuto","taxFxUpdated","heldThrough","harvestThrough","harvestDone","harvestLots"]);
 var cloudSession=null,cloudMeta={revision:0,fingerprint:"",linked:false},cloudBusy=false,cloudTimer=null,cloudInterval=null,cloudConflict=false,cloudRemote=null,cloudEpoch=0,cloudRefreshPromise=null;
 function cloudSnapshot(){var out={};CLOUD_FIELDS.forEach(function(k){out[k]=state[k]});return out}
 function cloudFingerprint(value){return JSON.stringify(CLOUD_FIELDS.map(function(k){return value[k]}))}
