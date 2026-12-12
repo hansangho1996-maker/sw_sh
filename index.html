@@ -714,7 +714,7 @@ async function refreshLivePrice(){
 }
 async function refreshFxRate(force){
   var last=state.taxFxUpdated?Date.parse(state.taxFxUpdated):0;
-  if(!force&&(!state.taxFxAuto||(last&&Date.now()-last<3600000)))return null;
+  if(!force&&(!state.taxFxAuto||(last&&Date.now()-last<6*3600000)))return null;
   var data=await fetchTD("price",{symbol:"USD/KRW"});
   var rate=Number(data.price);if(!Number.isFinite(rate)||rate<500||rate>5000)throw new Error("환율을 읽지 못했습니다.");
   state.taxFxRate=Math.round(rate*100)/100;state.taxFxAuto=true;state.taxFxUpdated=new Date().toISOString();
@@ -1076,7 +1076,7 @@ function renderTax(d){
   text("taxPriceHelp",plan.price>0?(state.marketLastUpdated?"마지막 갱신 "+new Date(state.marketLastUpdated).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"직접 입력값"):"실행 직전 가격을 넣으세요");
   if(document.activeElement!==el("taxLivePrice"))el("taxLivePrice").value=plan.price>0?plan.price:"";
   var fxWhen=state.taxFxUpdated?new Date(state.taxFxUpdated).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
-  text("taxFxHelp",state.taxFxAuto&&fxWhen?"자동 · "+fxWhen+" 기준 (시세 갱신 때 1시간마다)":state.taxFxAuto?"시세를 갱신하면 자동으로 들어옵니다":"직접 입력값 · 자동으로 바꾸려면 아래 버튼");
+  text("taxFxHelp",state.taxFxAuto&&fxWhen?"자동 · "+fxWhen+" 기준 (시세 갱신 때 6시간마다)":state.taxFxAuto?"시세를 갱신하면 자동으로 들어옵니다":"직접 입력값 · 자동으로 바꾸려면 아래 버튼");
   if(document.activeElement!==el("taxFxRate"))el("taxFxRate").value=state.taxFxRate;
   var rebuyAll=0,rebuyLeft=0;
   plan.accounts.forEach(function(a){if(a.pick!=="loss")return;var v=a.pickSets.reduce(function(t,x){return t+x.qty},0)*plan.price;rebuyAll+=v;if(doneIndex(a.account)<0)rebuyLeft+=v});
