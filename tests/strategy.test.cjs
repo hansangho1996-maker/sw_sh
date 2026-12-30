@@ -15,7 +15,7 @@ function device(){
  const doc={getElementById:id=>{assert(elems[id],"Missing element "+id);return elems[id]},createElement:()=>new E(),createTextNode:v=>{const n=new E();n.textContent=v;return n},querySelectorAll:()=>elems.engineTabs.children,addEventListener(){},hidden:false,body:new E(),activeElement:null};
  const memory=new Map(),ls={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
  const win={addEventListener(){},setInterval(){},clearInterval(){},confirm:()=>true,alert(){},scrollTo(){}};
- const script=source.replace(/\}\)\(\);\s*$/,'return {state:()=>state,derive:getDerivedState,render,updateForm,normalize:normalizeState,plan:computeTaxPlan,dates:harvestDates,validateRow:cloudValidateRow,fields:CLOUD_FIELDS,engineStatus,recordEngineRebuy,clearEngineRebuy,allocPlan};})();').replace("(function(){","return (function(){");
+ const script=source.replace(/\}\)\(\);\s*$/,'return {state:()=>state,derive:getDerivedState,render,updateForm,normalize:normalizeState,plan:computeTaxPlan,dates:harvestDates,validateRow:cloudValidateRow,fields:CLOUD_FIELDS,engineStatus,recordEngineRebuy,harvestDeadlinePassed,harvestDates,clearEngineRebuy,allocPlan};})();').replace("(function(){","return (function(){");
  const t=new Function("document","window","localStorage","navigator","setTimeout","clearTimeout","fetch","FileReader","URL","Blob","AbortController",script)
    (doc,win,ls,{},()=>0,()=>{},async()=>{throw Error("offline")},class{},{createObjectURL(){return""},revokeObjectURL(){}},class{},class{constructor(){this.signal={}}abort(){}});
  return {t,elems};
@@ -337,6 +337,28 @@ test("monthly allocation plan",()=>{
  Object.assign(s,{allocDepositKrw:1000000});const w=t.allocPlan();assert(w.spare<0&&w.toBank===0&&w.toVoo===0,"no spare");
  t.render();assert(elems.allocAction.children.length>2,"action lines");
  Object.assign(s,{allocBankKrw:0,allocDepositKrw:0,allocSoxlKrw:0});assert(!t.allocPlan().ready,"empty not ready");t.render();
+});
+
+// 15. 절세 재매수한 세트는 다음 절세 계산에서 재매수가·재매수 수량이 세금 기준
+test("harvest plan uses rebuy basis for rebought sets",()=>{
+ const {t}=device();const s=t.state();
+ Object.assign(s,{engineDropOverride:"40,40,40,40,50,60",engineAmountOverride:"533.33",livePrice:36.28,taxFxRate:1339,takeProfitMode:"fixed",takeProfitPct:6,taxRealizedKrw:30000000});
+ let p=t.plan();const a1=p.accounts.find(a=>a.account===1);assert(a1.plKrw<-500000,"E1 account big loss before "+a1.plKrw);
+ t.recordEngineRebuy(0,36,74);
+ p=t.plan();const b1=p.accounts.find(a=>a.account===1);
+ const q=s.harvestLots.filter(o=>o.a===1).reduce((x,o)=>x+o.q,0);
+ near(b1.plKrw,q*(36.28-36)*1339,"E1 account basis = rebuy",1e-6);assert(b1.qty===q,"qty from lots");
+ s.livePrice=30;p=t.plan();near(p.accounts.find(a=>a.account===1).plKrw,q*(30-36)*1339,"next-year loss from rebuy price",1e-6);
+});
+
+// 16. 절세 마감 지남 표시
+test("harvest deadline passed",()=>{
+ const {t}=device();const dl=t.harvestDates(2026);assert(dl.last==="2026-12-29","last trade day "+dl.last);
+ assert(!t.harvestDeadlinePassed(dl,{year:"2026",month:"12",day:"29",hour:"19"}),"before after-hours end");
+ assert(t.harvestDeadlinePassed(dl,{year:"2026",month:"12",day:"29",hour:"20"}),"after-hours ended");
+ assert(t.harvestDeadlinePassed(dl,{year:"2026",month:"12",day:"30",hour:"05"}),"next day");
+ assert(!t.harvestDeadlinePassed(dl,{year:"2026",month:"12",day:"15",hour:"10"}),"mid December");
+ assert(!t.harvestDeadlinePassed(t.harvestDates(2027),{year:"2027",month:"01",day:"02",hour:"10"}),"January not passed");
 });
 
 console.log("PASS "+results.length+" tests: "+results.join(", "));

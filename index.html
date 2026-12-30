@@ -102,6 +102,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .alloc-action h3{margin:0 0 6px;font-size:15px}
 .alloc-action p{margin:4px 0;font-size:14px}
 .lot-group{border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:8px;padding:0 10px}.lot-group>summary{cursor:pointer;font-weight:800;font-size:13px;padding:12px 2px;line-height:1.5}.lot-group[open]>summary{border-bottom:1px dashed var(--line);margin-bottom:8px}
+.deadline-passed{color:var(--red);font-weight:800;background:var(--red-bg);border:1px solid #f0c4bc;border-radius:10px;padding:10px 12px}
 .alloc-more{margin-top:12px}.alloc-more summary{cursor:pointer;font-weight:800;font-size:13px;padding:10px 0;color:var(--muted)}
 .alloc-action.warn{border-color:var(--red);background:var(--red-bg)}
 @media (max-width:420px){.eng-kv{grid-template-columns:1fr}.eng-form{grid-template-columns:1fr 1fr}.eng-form .btn{grid-column:1/-1}}
@@ -423,6 +424,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
 <div id="page-tax" class="app-page" hidden>
 <section class="panel section" aria-label="연말 절세">
   <div class="section-title"><h2>연말 절세 · 손익 상쇄</h2><span style="font-size:11px;color:var(--muted)">팔고 같은 날 다시 사기 · 엔진은 그대로</span></div>
+  <p id="taxDeadlineTop" class="deadline-passed" hidden></p>
   <div class="form-grid">
     <div class="field wide"><label for="taxRealizedKrw">올해 실현이익 합계 (원) · 두 증권사 양도세 조회 화면 합산</label><input id="taxRealizedKrw" type="number" inputmode="numeric" step="10000" value="0"><span id="taxRealizedHelp" class="field-help"></span></div>
     <div class="field"><label for="taxLivePrice">기준가 · SOXL 현재가 ($)</label><input id="taxLivePrice" type="number" inputmode="decimal" min="0" step="0.01"><span id="taxPriceHelp" class="field-help"></span></div>
@@ -1094,6 +1096,12 @@ function harvestDates(year){
   function iso(d){return d.toISOString().slice(0,10)}
   return {year:year,last:iso(last),lastLabel:label(last),recommended:iso(recommended),recommendedLabel:label(recommended)};
 }
+// 마지막 매매일의 애프터마켓(미국 20:00)이 끝나면 올해 절세는 마감
+function harvestDeadlinePassed(dl,now){
+  var p=now||nyParts(),today=p.year+"-"+p.month+"-"+p.day,h=Number(p.hour)%24;
+  if(Number(p.month)!==12)return false;
+  return today>dl.last||(today===dl.last&&h>=20);
+}
 function heldPredicate(){
   var held=parseSetLabel(state.heldThrough);
   if(held)return {mode:"label",test:function(eIdx,r){return eIdx<held.engine||(eIdx===held.engine&&r.number-1<=held.set)}};
@@ -1109,16 +1117,18 @@ function computeTaxPlan(d){
   var plan={boundaries:[],suggestLabel:"",suggestLossKrw:0,price:price,heldMode:held?held.mode:null,mode:manual?"manual":"auto",manualLabel:manual?state.harvestThrough:"",pickedSetCount:0,taxable:taxable,target:target,accounts:[],picked:[],pickedLossKrw:0,
     taxBefore:taxable*0.22,taxAfter:taxable*0.22,fillGapKrw:Math.max(0,state.taxDeductionKrw-state.taxRealizedKrw),fill:[],fillGainKrw:0,dates:harvestDates(Number(nyParts().year)||new Date().getFullYear())};
   if(!held||!(price>0))return plan;
-  var map={};
+  var map={},lots=openLotMap();
   d.engines.forEach(function(engine){engine.rows.forEach(function(r){
     if(!held.test(engine.index,r)||r.quantity<=0)return;
+    // 절세로 다시 산 세트는 세금 기준이 재매수가·재매수 수량이다
+    var lot0=lots["E"+(engine.index+1)+"-"+String(r.number).padStart(2,"0")],q=lot0?lot0.q:r.quantity,basis=lot0?lot0.rp:r.buyPrice;
     var a=map[r.account]||(map[r.account]={account:r.account,labels:[],sets:[],qty:0,plUsd:0});
     var label="E"+(engine.index+1)+"-"+String(r.number).padStart(2,"0");
     a.labels.push(label);
     // 재매수 후에도 원래 세트의 익절가(매수선 × (1+익절률))에서 다시 판다
     var inRange=!!manual&&(engine.index<manual.engine||(engine.index===manual.engine&&r.number-1<=manual.set));
-    a.sets.push({label:label,qty:r.quantity,buyPrice:r.buyPrice,sellPrice:r.sellPrice,plUsd:r.quantity*(price-r.buyPrice),inRange:inRange});
-    a.qty+=r.quantity;a.plUsd+=r.quantity*(price-r.buyPrice);
+    a.sets.push({label:label,qty:q,buyPrice:r.buyPrice,basis:basis,rebought:!!lot0,sellPrice:r.sellPrice,plUsd:q*(price-basis),inRange:inRange});
+    a.qty+=q;a.plUsd+=q*(price-basis);
   })});
   var list=Object.keys(map).map(function(k){var a=map[k];a.plKrw=a.plUsd*fx;return a});
   // E1-01(계좌 1)부터 차례대로
@@ -1197,7 +1207,10 @@ function renderTax(d){
   text("taxPickedLoss",showPick?wonText(-plan.pickedLossKrw):(plan.fill.length?"+"+wonText(plan.fillGainKrw)+" 이익 실현":"—"));
   text("taxBeforeAfter",wonText(plan.taxBefore)+" → "+wonText(plan.taxAfter));
   var dl=plan.dates;
-  text("taxDeadline",dl.year+"년 마감: 미국 "+dl.lastLabel+" 정규장 매도분까지 올해 결제(국내 결제일 12월 31일). 실수 대비 권장일은 미국 "+dl.recommendedLabel+"입니다(한국시간 그날 밤 23:30 개장). 미국 휴장일은 반영하지 않았으니 12월 초 증권사 공지로 확인하세요.");
+  var passed=harvestDeadlinePassed(dl),dlEl=el("taxDeadline");
+  dlEl.className="calc-note"+(passed?" deadline-passed":"");
+  el("taxDeadlineTop").hidden=!passed;text("taxDeadlineTop",passed?dl.year+"년 절세 마감이 지났습니다. 아래 계산대로 지금 팔면 "+(dl.year+1)+"년 손익이 됩니다.":"");
+  text("taxDeadline",passed?"⚠ "+dl.year+"년 마감(미국 "+dl.lastLabel+" 매도분)이 지났습니다. 지금 팔면 "+(dl.year+1)+"년 손익으로 잡힙니다. 올해 실현손익은 증권사 양도세 화면 숫자로 확인하세요.":dl.year+"년 마감: 미국 "+dl.lastLabel+" 정규장 매도분까지 올해 결제(국내 결제일 12월 31일). 실수 대비 권장일은 미국 "+dl.recommendedLabel+"입니다(한국시간 그날 밤 23:30 개장). 미국 휴장일은 반영하지 않았으니 12월 초 증권사 공지로 확인하세요.");
   var warn=el("taxWarning"),msg="";
   if(!(plan.price>0))msg="위 '기준가' 칸에 SOXL 현재가를 넣어 주세요.";
   else if(!plan.heldMode)msg="보유 세트를 알 수 없습니다.";
