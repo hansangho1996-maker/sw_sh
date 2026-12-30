@@ -15,7 +15,7 @@ function device(){
  const doc={getElementById:id=>{assert(elems[id],"Missing element "+id);return elems[id]},createElement:()=>new E(),createTextNode:v=>{const n=new E();n.textContent=v;return n},querySelectorAll:()=>elems.engineTabs.children,addEventListener(){},hidden:false,body:new E(),activeElement:null};
  const memory=new Map(),ls={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
  const win={addEventListener(){},setInterval(){},clearInterval(){},confirm:()=>true,alert(){},scrollTo(){}};
- const script=source.replace(/\}\)\(\);\s*$/,'return {state:()=>state,derive:getDerivedState,render,updateForm,normalize:normalizeState,plan:computeTaxPlan,dates:harvestDates,validateRow:cloudValidateRow,fields:CLOUD_FIELDS};})();').replace("(function(){","return (function(){");
+ const script=source.replace(/\}\)\(\);\s*$/,'return {state:()=>state,derive:getDerivedState,render,updateForm,normalize:normalizeState,plan:computeTaxPlan,dates:harvestDates,validateRow:cloudValidateRow,fields:CLOUD_FIELDS,engineStatus,recordEngineRebuy,clearEngineRebuy,allocPlan};})();').replace("(function(){","return (function(){");
  const t=new Function("document","window","localStorage","navigator","setTimeout","clearTimeout","fetch","FileReader","URL","Blob","AbortController",script)
    (doc,win,ls,{},()=>0,()=>{},async()=>{throw Error("offline")},class{},{createObjectURL(){return""},revokeObjectURL(){}},class{},class{constructor(){this.signal={}}abort(){}});
  return {t,elems};
@@ -282,6 +282,57 @@ test("per-engine drop override",()=>{
  const legacy={currentCapital:80000,refHigh:278,engineCount:6,setsPerEngine:30,takeProfitMode:"atr",takeProfitPct:6,autoSetAmount:true,manualSetAmount:444.44,totalRealizedProfit:0,growthBaseProfit:0,atr14:0,atrPrevClose:0,atrDataDate:""};
  assert(t.validateRow({state:legacy,revision:1}).state.engineDropOverride==="40,40,40,40,50,50","legacy keeps local");
  assert(t.fields.includes("engineDropOverride"),"synced");
+});
+
+// 13. 엔진별 세트 금액 · 엔진별 현황 · 엔진 단위 절세 재매수
+test("per-engine set amount, engine status and engine rebuy",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{engineDropOverride:"40,40,40,40,50,60",livePrice:36.28,taxFxRate:1339,takeProfitMode:"fixed",takeProfitPct:6});
+ assert(elems.engineAmountInputs.children.length===6,"6 amount boxes");
+ setEngineBoxes(elems,"engineAmountInputs",[533.33,"","","","",""]);
+ assert(s.engineAmountOverride==="533.33","amount from boxes "+s.engineAmountOverride);
+ let d=t.derive();near(d.engines[0].setAmount,533.33,"E1 amount");near(d.engines[1].setAmount,80000/180,"E2 auto");
+ const e1qty=d.engines[0].rows.reduce((a,r)=>a+r.quantity,0);assert(e1qty===d.engines[0].rows.reduce((a,r)=>a+Math.floor(533.33/r.buyPrice),0),"E1 qty");
+ assert(elems.sumSetAmount.textContent.includes("~"),"summary shows range");
+ let st=t.engineStatus();
+ assert(st.engines[0].state==="full"&&st.engines[3].state==="full","E1-E4 full at 36.28");
+ assert(st.engines[4].state==="buying"||st.engines[4].state==="idle","E5 "+st.engines[4].state);
+ near(st.engines[0].cost,d.engines[0].actualAllocation,"E1 original cost",1e-6);
+ near(st.totals.cost+st.totals.left,d.totalActualAllocation,"cost + left = plan",1e-6);
+ // E1: 계획보다 적게(61주) 36.00에 재매수, E2: 계획 수량
+ assert(t.recordEngineRebuy(0,36,50),"record E1");assert(t.recordEngineRebuy(1,36.1,null),"record E2");
+ const lots=s.harvestLots;assert(lots.filter(o=>o.l.startsWith("E1-")).reduce((a,o)=>a+o.q,0)===50,"E1 50 shares");
+ assert(lots.filter(o=>o.l.startsWith("E2-")).reduce((a,o)=>a+o.q,0)===d.engines[1].rows.reduce((a,r)=>a+r.quantity,0),"E2 plan qty");
+ assert(lots.every(o=>o.tp&&o.y),"tp and year");
+ const tp=lots.find(o=>o.l==="E1-01").tp;near(tp,Math.ceil(278*1.06*100-1e-6)/100,"E1-01 keeps original TP");
+ st=t.engineStatus();const e1=st.engines[0];
+ assert(e1.qty===50&&e1.lotQty===50&&e1.lotSets>0,"E1 status uses rebuy qty");
+ near(e1.lotCost,50*36,"tax cost");assert(e1.cost<d.engines[0].actualAllocation,"fewer shares -> less original cost");
+ // 다시 기록하면 덮어쓰기, 지우기
+ t.recordEngineRebuy(0,35,74);assert(s.harvestLots.filter(o=>o.l.startsWith("E1-")).reduce((a,o)=>a+o.q,0)===74,"overwrite");
+ t.clearEngineRebuy(0);assert(!s.harvestLots.some(o=>o.l.startsWith("E1-")),"cleared");
+ t.render();assert(elems.engList.children.length===6,"6 cards");
+ assert(t.normalize({engineAmountOverride:"533.33,,-5,abc,1e9"}).engineAmountOverride==="533.33","normalize amounts");
+ assert(t.fields.includes("engineAmountOverride")&&t.fields.includes("allocBankKrw"),"synced");
+});
+
+// 14. 월말 비중 조절 (12월 30일 현황)
+test("monthly allocation plan",()=>{
+ const {t,elems}=device();const s=t.state();
+ Object.assign(s,{engineDropOverride:"40,40,40,40,50,60",livePrice:36.28,taxFxRate:1339,allocBankKrw:35048634,allocSoxlKrw:29684655,allocDepositKrw:50742564,allocVooKrw:0,allocCashPct:30,allocSandRatio:60});
+ const d=t.derive(),st=t.engineStatus(),p=t.allocPlan();
+ near(p.total,115475853,"total",1e-6);near(p.reserveKrw,st.totals.left*1339,"reserve",1e-6);
+ near(p.spare,50742564-p.reserveKrw,"spare",1e-6);near(p.cashPct,35048634/115475853,"cash pct",1e-9);
+ assert(p.need<0&&p.toBank===0,"cash already >= 30%");near(p.toVoo,Math.max(0,p.spare),"rest to VOO",1e-6);
+ near(p.nextCapUsd,115475853*0.6/1339,"next cap",1e-6);near(p.rawSet,p.nextCapUsd/d.totalSets,"raw set",1e-9);
+ assert(p.nextSet>=p.curSet*0.7-1e-9&&p.nextSet<=p.curSet*1.3+1e-9,"clamped ±30%");
+ // 현금 부족: 남는 돈을 은행으로 먼저
+ Object.assign(s,{allocBankKrw:20000000});const q=t.allocPlan();
+ near(q.toBank,Math.min(q.need,Math.max(0,q.spare)),"to bank first",1e-6);near(q.toBank+q.toVoo,Math.max(0,q.spare),"split",1e-6);
+ // 예수금이 남은 매수용보다 적으면 경고, 옮길 돈 없음
+ Object.assign(s,{allocDepositKrw:1000000});const w=t.allocPlan();assert(w.spare<0&&w.toBank===0&&w.toVoo===0,"no spare");
+ t.render();assert(elems.allocAction.children.length>2,"action lines");
+ Object.assign(s,{allocBankKrw:0,allocDepositKrw:0,allocSoxlKrw:0});assert(!t.allocPlan().ready,"empty not ready");t.render();
 });
 
 console.log("PASS "+results.length+" tests: "+results.join(", "));

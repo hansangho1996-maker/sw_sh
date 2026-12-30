@@ -76,6 +76,32 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .warning.show{display:block}
 .step-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.step-row .btn{min-height:38px;padding:6px 10px;font-size:12px}
 .field-help{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.eng-list{display:grid;gap:10px}
+.eng-card{border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px}
+.eng-card.idle{background:var(--paper)}
+.eng-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.eng-name{font-weight:900;font-size:16px}.eng-range{font-size:12px;color:var(--muted)}
+.eng-chip{font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:var(--paper);border:1px solid var(--line);white-space:nowrap}
+.eng-chip.buying{background:#fff4d6;border-color:var(--cheese)}.eng-chip.full{background:var(--red-bg);border-color:#f0c4bc}
+.eng-kv{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 12px;margin-top:10px}
+.eng-kv div{display:flex;justify-content:space-between;gap:6px;font-size:13px;border-bottom:1px dashed var(--line);padding-bottom:4px}
+.eng-kv span{color:var(--muted)}.eng-kv b{text-align:right}
+.eng-tax{margin-top:10px;padding:10px;border-radius:10px;background:#f3f8ff;border:1px solid #cfe0f7;font-size:13px;line-height:1.55}
+.eng-tax b{font-weight:800}
+.eng-form{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px;align-items:end}
+.eng-form label{font-size:11px;color:var(--muted);display:grid;gap:3px}
+.eng-form input{min-height:40px;padding:6px 8px}
+.eng-form .btn{min-height:40px;padding:6px 10px;font-size:12px}
+.neg{color:var(--red)}.pos{color:var(--green)}
+.alloc-bar{display:flex;height:14px;border-radius:999px;overflow:hidden;margin:10px 0 4px;background:var(--line)}
+.alloc-bar span{display:block;height:100%}
+.alloc-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted)}
+.alloc-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.alloc-action{margin-top:12px;padding:14px;border-radius:14px;border:2px solid var(--green);background:var(--green-bg)}
+.alloc-action h3{margin:0 0 6px;font-size:15px}
+.alloc-action p{margin:4px 0;font-size:14px}
+.alloc-action.warn{border-color:var(--red);background:var(--red-bg)}
+@media (max-width:420px){.eng-kv{grid-template-columns:1fr}.eng-form{grid-template-columns:1fr 1fr}.eng-form .btn{grid-column:1/-1}}
 .run-list{display:grid;gap:8px;margin-top:12px}
 .run-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .run-item.done{background:var(--paper);opacity:.7;padding:7px 12px}
@@ -193,7 +219,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
 [hidden]{display:none!important}
 .wrap{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
 .app-page{min-width:0}.app-page>.section:first-child{margin-top:0}
-.app-menu{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:960px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));background:#fffaf2;border-top:1px solid var(--line);box-shadow:0 -4px 20px #47341b0c;z-index:10}
+.app-menu{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:960px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:9px 8px calc(9px + env(safe-area-inset-bottom));background:#fffaf2;border-top:1px solid var(--line);box-shadow:0 -4px 20px #47341b0c;z-index:10}
 .app-menu button{min-height:52px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--muted);font-size:14px;font-weight:800;cursor:pointer;touch-action:manipulation}
 .app-menu button[aria-pressed="true"]{background:#fff0d8;border-color:var(--bread);color:#744313}
 .app-menu button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
@@ -220,6 +246,17 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
 </header>
 
 <div id="page-overview" class="app-page" hidden>
+<section class="panel section" aria-label="엔진별 현황">
+  <div class="section-title"><h2>엔진별 현황</h2><span id="engStatusNote" style="font-size:11px;color:var(--muted)">현재가 기준</span></div>
+  <div class="calc-grid">
+    <div class="calc-item"><span>전략 한도</span><b id="engTotCap">—</b></div>
+    <div class="calc-item"><span>원래 투자금 (보유 세트)</span><b id="engTotCost">—</b></div>
+    <div class="calc-item"><span>남은 매수 예정</span><b id="engTotLeft">—</b></div>
+    <div class="calc-item"><span>평가액 · 손익</span><b id="engTotValue">—</b></div>
+  </div>
+  <p class="calc-note">원래 투자금은 <b>원래 매수선 기준</b>입니다. 절세로 팔고 다시 산 세트도 여기서는 원래 금액으로 셉니다(한도 계산용). 증권사 매입금액은 세금용 숫자라 다를 수 있습니다.</p>
+  <div id="engList" class="eng-list"></div>
+</section>
 <section class="summary" aria-label="핵심 정보">
   <div class="card metric"><span class="metric-label">현재 전략자금</span><strong id="sumCapital" class="metric-value">$80,000</strong></div>
   <div class="card metric"><span class="metric-label">세트당 목표금액</span><strong id="sumSetAmount" class="metric-value">$444.44</strong></div>
@@ -289,6 +326,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
     <div class="field"><label for="engineDropPct">엔진당 하락폭 (%)</label><input id="engineDropPct" type="number" inputmode="decimal" min="5" max="90" step="1" value="40"></div>
     <div class="field wide"><label>엔진별 하락폭 % (선택 · 비우면 엔진당 하락폭)</label><div id="engineDropInputs" class="engine-inputs"></div></div>
     <div class="field wide"><label>엔진별 세트 수 (선택 · 비우면 엔진당 세트 수)</label><div id="engineSetsInputs" class="engine-inputs"></div></div>
+    <div class="field wide"><label>엔진별 세트 금액 $ (선택 · 비우면 자동 금액)</label><div id="engineAmountInputs" class="engine-inputs"></div><span class="field-help">예: E1을 $16,000으로 샀다면 E1 칸에 533.33. 이미 산 엔진은 실제로 산 금액을 그대로 적으세요.</span></div>
     <div class="field"><label for="setsPerAccount">계좌당 세트 수</label><input id="setsPerAccount" type="number" inputmode="numeric" min="1" max="500" step="1" value="3"></div>
     <div class="field"><label for="takeProfitMode">익절 방식</label><select id="takeProfitMode"><option value="atr">ATR 가변 익절 (기본)</option><option value="fixed">고정 익절 (직접 설정)</option></select></div>
     <div class="field"><label for="takeProfitPct">고정 익절률 (%)</label><input id="takeProfitPct" type="number" inputmode="decimal" min="0" step="0.1" value="6"></div>
@@ -340,6 +378,40 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
   </div>
   <p class="calc-note">정수주 잔여자금은 전체 매수표를 정수주로 배정했을 때 남는 계산상 자금이며, 실제 증권계좌 예수금이 아닙니다.</p>
   <div id="budgetWarning" class="warning" role="alert"></div>
+</section>
+</div>
+<div id="page-alloc" class="app-page" hidden>
+<section class="panel section" aria-label="월말 비중 조절">
+  <div class="section-title"><h2>월말 비중 조절</h2><span style="font-size:11px;color:var(--muted)">토스 '내 계좌'·'내 투자' 숫자 4개만 입력</span></div>
+  <div class="form-grid">
+    <div class="field"><label for="allocBankKrw">은행 입출금 합계 (원)</label><input id="allocBankKrw" type="number" inputmode="numeric" min="0" step="10000" placeholder="예: 35048634"><span id="allocBankHelp" class="field-help"></span></div>
+    <div class="field"><label for="allocSoxlKrw">SOXL 평가액 (원) · 해외주식</label><input id="allocSoxlKrw" type="number" inputmode="numeric" min="0" step="10000" placeholder="예: 29684655"><span id="allocSoxlHelp" class="field-help"></span></div>
+    <div class="field"><label for="allocDepositKrw">증권 예수금 합계 (원) · 나무+키움</label><input id="allocDepositKrw" type="number" inputmode="numeric" min="0" step="10000" placeholder="예: 50742564"><span id="allocDepositHelp" class="field-help"></span></div>
+    <div class="field"><label for="allocVooKrw">VOO 평가액 (원) · 없으면 0</label><input id="allocVooKrw" type="number" inputmode="numeric" min="0" step="10000" placeholder="0"><span id="allocVooHelp" class="field-help"></span></div>
+    <div class="field"><label for="allocCashPct">현금 목표 (%)</label><input id="allocCashPct" type="number" inputmode="decimal" min="0" max="100" step="1" value="30"></div>
+    <div class="field"><label for="allocSandRatio">다음 사이클 샌드위치 비율 (%)</label><input id="allocSandRatio" type="number" inputmode="decimal" min="1" max="100" step="1" value="60"></div>
+  </div>
+  <div id="allocAction" class="alloc-action"><h3>이번 달 할 일</h3><p>숫자를 입력하면 계산합니다.</p></div>
+  <div class="alloc-bar" aria-hidden="true"><span id="allocBarCash" style="background:#2f7d5b"></span><span id="allocBarSoxl" style="background:#d97745"></span><span id="allocBarReserve" style="background:#f6c453"></span><span id="allocBarSpare" style="background:#c9b8a3"></span><span id="allocBarVoo" style="background:#2768b2"></span></div>
+  <div class="alloc-legend"><span><i style="background:#2f7d5b"></i>현금</span><span><i style="background:#d97745"></i>SOXL</span><span><i style="background:#f6c453"></i>엔진 남은 매수용</span><span><i style="background:#c9b8a3"></i>남는 예수금</span><span><i style="background:#2768b2"></i>VOO</span></div>
+  <div class="calc-grid" style="margin-top:12px">
+    <div class="calc-item"><span>총자산</span><b id="allocTotal">—</b></div>
+    <div class="calc-item"><span>현금 비중 (목표)</span><b id="allocCashNow">—</b></div>
+    <div class="calc-item"><span>샌드위치에 걸린 돈</span><b id="allocSandNow">—</b></div>
+    <div class="calc-item"><span>엔진 남은 매수용 (건드리지 않음)</span><b id="allocReserve">—</b></div>
+  </div>
+  <div class="calc-grid" style="margin-top:8px">
+    <div class="calc-item"><span>다음 사이클 한도</span><b id="allocNextCap">—</b></div>
+    <div class="calc-item"><span>다음 사이클 세트 금액</span><b id="allocNextSet">—</b></div>
+    <div class="calc-item"><span>지금 평균 세트 금액</span><b id="allocCurSet">—</b></div>
+    <div class="calc-item"><span>적용 환율</span><b id="allocFx">—</b></div>
+  </div>
+  <p class="calc-note" style="line-height:1.7"><b>규칙</b><br>
+  1. 비중은 평가액으로 봅니다. 현금 = 은행 전체(청약 포함).<br>
+  2. 매달 말 한 번만 봅니다. 예수금에서 <b>엔진 남은 매수용</b>을 뺀 나머지가 옮길 수 있는 돈입니다.<br>
+  3. 현금이 목표보다 적으면 그 돈을 은행으로, 목표 이상이면 다른 증권사(토스·미래에셋)에서 VOO를 삽니다.<br>
+  4. SOXL은 비중을 맞추려고 팔지 않습니다.<br>
+  5. 사이클이 끝나면(엔진이 모두 비면) 한도 = 총자산 × 비율, 세트 금액 = 한도 ÷ 총 세트 수. 한 번에 ±30%까지만 바꿉니다.</p>
 </section>
 </div>
 <div id="page-tax" class="app-page" hidden>
@@ -473,7 +545,7 @@ commit;
 </div>
 <footer>실제 주문은 증권사 앱에서 직접 진행하세요. 이 페이지는 계산표이며 자동매매를 하지 않습니다.</footer>
 </div>
-<nav class="app-menu" aria-label="앱 메뉴"><button id="menu-overview" type="button" aria-controls="page-overview" aria-pressed="false">현황</button><button id="menu-table" type="button" aria-controls="page-table" aria-pressed="true">매수표</button><button id="menu-settings" type="button" aria-controls="page-settings" aria-pressed="false">전략 설정</button><button id="menu-tax" type="button" aria-controls="page-tax" aria-pressed="false">연말 절세</button><button id="menu-data" type="button" aria-controls="page-data" aria-pressed="false">계정·데이터</button></nav>
+<nav class="app-menu" aria-label="앱 메뉴"><button id="menu-overview" type="button" aria-controls="page-overview" aria-pressed="false">현황</button><button id="menu-table" type="button" aria-controls="page-table" aria-pressed="true">매수표</button><button id="menu-alloc" type="button" aria-controls="page-alloc" aria-pressed="false">비중</button><button id="menu-tax" type="button" aria-controls="page-tax" aria-pressed="false">절세</button><button id="menu-settings" type="button" aria-controls="page-settings" aria-pressed="false">설정</button><button id="menu-data" type="button" aria-controls="page-data" aria-pressed="false">데이터</button></nav>
 
 <script>
 (function(){
@@ -481,12 +553,19 @@ commit;
 var STORAGE_KEY="sandwich-strategy-state-v1";
 var LEGACY_KEY="sandwich-v6-state";
 var MARKET_API_KEY="sandwich-twelve-data-key-v1";
-var PAGES=["overview","table","settings","tax","data"];
+var PAGES=["overview","table","alloc","tax","settings","data"];
 var DEFAULT_STATE={
   version:7,
   engineDropPct:40,
   engineSetsOverride:"",
   engineDropOverride:"",
+  engineAmountOverride:"",
+  allocBankKrw:0,
+  allocDepositKrw:0,
+  allocSoxlKrw:0,
+  allocVooKrw:0,
+  allocCashPct:30,
+  allocSandRatio:60,
   setsPerAccount:3,
   taxRealizedKrw:0,
   taxDeductionKrw:2500000,
@@ -557,6 +636,10 @@ function normalizeState(value){
   s.engineDropPct=Number.isFinite(drop)&&drop>=5&&drop<=90?drop:DEFAULT_STATE.engineDropPct;
   s.engineSetsOverride=formatSetsOverride(parseSetsOverride(s.engineSetsOverride));
   s.engineDropOverride=formatSetsOverride(parseDropOverride(s.engineDropOverride));
+  s.engineAmountOverride=formatSetsOverride(parseAmountOverride(s.engineAmountOverride));
+  ["allocBankKrw","allocDepositKrw","allocSoxlKrw","allocVooKrw"].forEach(function(k){var v=Number(s[k]);s[k]=Number.isFinite(v)&&v>=0?v:0});
+  var cp=Number(s.allocCashPct);s.allocCashPct=Number.isFinite(cp)&&cp>=0&&cp<=100?cp:DEFAULT_STATE.allocCashPct;
+  var sr=Number(s.allocSandRatio);s.allocSandRatio=Number.isFinite(sr)&&sr>0&&sr<=100?sr:DEFAULT_STATE.allocSandRatio;
   s.setsPerAccount=Math.max(1,Math.min(500,Math.floor(finitePositive(s.setsPerAccount,DEFAULT_STATE.setsPerAccount))));
   s.taxRealizedKrw=Number.isFinite(Number(s.taxRealizedKrw))?Number(s.taxRealizedKrw):0;
   s.taxDeductionKrw=Math.max(0,Number.isFinite(Number(s.taxDeductionKrw))?Number(s.taxDeductionKrw):DEFAULT_STATE.taxDeductionKrw);
@@ -611,6 +694,16 @@ function parseDropOverride(value){
     var n=Number(part);return Number.isFinite(n)&&n>=5&&n<=90?n:null;
   });
 }
+// "533.33,,,," -> [533.33,null,...]; 0 이하·비정상 값은 자동 금액 사용
+function parseAmountOverride(value){
+  if(Array.isArray(value))value=value.join(",");
+  if(typeof value!=="string"||!value.trim())return [];
+  return value.split(",").slice(0,20).map(function(part){
+    part=part.trim();if(part==="")return null;
+    var n=Number(part);return Number.isFinite(n)&&n>0&&n<=10000000?Math.round(n*100)/100:null;
+  });
+}
+function engineAmountAt(engineIndex){var list=parseAmountOverride(state.engineAmountOverride);return list[engineIndex]||null}
 function engineDropPctAt(engineIndex){
   var list=parseDropOverride(state.engineDropOverride);
   return list[engineIndex]||state.engineDropPct;
@@ -784,7 +877,7 @@ function getDerivedState(){
     var drop=engineDropPctAt(engineIndex)/100,ratio=1-drop;
     nextStart=start*ratio;
     var sets=engineSets(engineIndex);
-    var engineSetAmount=state.autoSetAmount&&overridden?state.currentCapital/state.engineCount/sets:setAmount;
+    var engineSetAmount=engineAmountAt(engineIndex)||(state.autoSetAmount&&overridden?state.currentCapital/state.engineCount/sets:setAmount);
     var rows=[];
     var actual=0;
     totalGoalAllocation+=engineSetAmount*sets;
@@ -850,6 +943,8 @@ function updateForm(){
   el("taxBufferPct").value=state.taxBufferPct;
   el("taxFxRate").value=state.taxFxRate;
   el("heldThrough").value=state.heldThrough;
+  ["allocBankKrw","allocDepositKrw","allocSoxlKrw","allocVooKrw"].forEach(function(k){if(document.activeElement!==el(k))el(k).value=state[k]?state[k]:""});
+  el("allocCashPct").value=state.allocCashPct;el("allocSandRatio").value=state.allocSandRatio;
   el("harvestThrough").value=state.harvestThrough;
   el("atrDataDate").value=state.atrDataDate||"";el("manualLivePrice").value=state.livePrice||"";
   el("takeProfitMode").value=state.takeProfitMode;
@@ -906,6 +1001,8 @@ function renderPortfolio(){
 function buildEngineInputs(){
   buildEngineInputRow("engineDropInputs","engineDropOverride",parseDropOverride,state.engineDropPct,"decimal",5,90);
   buildEngineInputRow("engineSetsInputs","engineSetsOverride",parseSetsOverride,state.setsPerEngine,"numeric",1,500);
+  var auto=getDerivedState().setAmount;
+  buildEngineInputRow("engineAmountInputs","engineAmountOverride",parseAmountOverride,Math.round(auto*100)/100,"decimal",0.01,10000000);
 }
 function buildEngineInputRow(containerId,key,parse,fallback,mode,min,max){
   var box=el(containerId),list=parse(state[key]);
@@ -923,9 +1020,9 @@ function buildEngineInputRow(containerId,key,parse,fallback,mode,min,max){
     var wrap=document.createElement("label");wrap.className="engine-input";
     var tag=document.createElement("span");tag.textContent="E"+(e+1);
     var input=document.createElement("input");
-    input.type="number";input.setAttribute("inputmode",mode);input.min=min;input.max=max;input.step=mode==="decimal"?"0.1":"1";
+    input.type="number";input.setAttribute("inputmode",mode);input.min=min;input.max=max;input.step=key==="engineAmountOverride"?"0.01":mode==="decimal"?"0.1":"1";
     input.placeholder=String(fallback);input.value=list[e]===null||list[e]===undefined?"":String(list[e]);
-    input.setAttribute("aria-label","E"+(e+1)+(key==="engineDropOverride"?" 하락폭 %":" 세트 수"));
+    input.setAttribute("aria-label","E"+(e+1)+(key==="engineDropOverride"?" 하락폭 %":key==="engineAmountOverride"?" 세트 금액 $":" 세트 수"));
     input.addEventListener("input",engineInputHandler(containerId,key,parse));
     wrap.appendChild(tag);wrap.appendChild(input);box.appendChild(wrap);
   }
@@ -1222,6 +1319,164 @@ function renderTaxRunList(plan){
   renderLots(plan);
   text("taxRunProgress",picked.length?done+"/"+picked.length+" 완료 · 손실 "+wonText(doneLoss)+" 확정"+(plan.target>0?" · 남은 목표 "+wonText(left):""):"—");
 }
+// 엔진별 현황: 원래 매수선 기준(한도 계산) + 절세 재매수 장부(세금 기준)
+function openLotMap(){
+  var m={};state.harvestLots.forEach(function(o){if(o.sp)return;var cur=m[o.l];if(!cur||(o.y||0)>=(cur.y||0))m[o.l]=o});return m;
+}
+function engineStatus(d){
+  d=d||getDerivedState();
+  var price=state.livePrice,held=heldPredicate(),lots=openLotMap();
+  var tot={cap:state.currentCapital,cost:0,left:0,value:0,taxCost:0,heldSets:0,qty:0};
+  var engines=d.engines.map(function(engine){
+    var s={index:engine.index,start:engine.start,end:engine.end,dropPct:engine.dropPct,setAmount:engine.setAmount,sets:engine.sets,heldSets:0,qty:0,cost:0,left:0,value:0,taxCost:0,lotSets:0,lotQty:0,lotCost:0,lotOrigCost:0,lotYear:null,nextBuy:null,nextTp:null,rows:[]};
+    engine.rows.forEach(function(r){
+      var label="E"+(engine.index+1)+"-"+String(r.number).padStart(2,"0");
+      var isHeld=!!held&&held.test(engine.index,r)&&r.quantity>0;
+      if(!isHeld){s.left+=r.actualAmount;if(s.nextBuy===null&&price>0&&r.buyPrice<price)s.nextBuy=r.buyPrice;return}
+      var lot=lots[label],qty=lot?lot.q:r.quantity,cost=qty*r.buyPrice,tp=lot&&lot.tp?lot.tp:r.sellPrice;
+      s.heldSets++;s.qty+=qty;s.cost+=cost;s.value+=price>0?qty*price:0;
+      if(lot){s.lotSets++;s.lotQty+=lot.q;s.lotCost+=lot.q*lot.rp;s.lotOrigCost+=cost;s.lotYear=Math.max(s.lotYear||0,lot.y||0)||null;s.taxCost+=lot.q*lot.rp}else s.taxCost+=cost;
+      if(tp&&(s.nextTp===null||tp<s.nextTp))s.nextTp=tp;
+      s.rows.push({label:label,account:r.account,qty:qty,planQty:r.quantity,buyPrice:r.buyPrice,sellPrice:r.sellPrice});
+    });
+    s.state=s.heldSets===0?"idle":s.heldSets===engine.rows.length?"full":"buying";
+    tot.cost+=s.cost;tot.left+=s.left;tot.value+=s.value;tot.taxCost+=s.taxCost;tot.heldSets+=s.heldSets;tot.qty+=s.qty;
+    return s;
+  });
+  return {price:price,heldMode:held?held.mode:null,engines:engines,totals:tot};
+}
+// 엔진 단위로 절세 재매수 기록: 보유 세트에 총 수량을 계획 수량 비율대로 나눔
+function recordEngineRebuy(engineIndex,price,totalQty){
+  price=Number(price);if(!(price>0))return false;
+  var st=engineStatus(),eng=st.engines[engineIndex];if(!eng||!eng.rows.length)return false;
+  var plan=eng.rows.map(function(r){return r.planQty}),planSum=plan.reduce(function(a,b){return a+b},0);
+  var q=Number(totalQty);if(!(Number.isInteger(q)&&q>0))q=planSum;
+  var raw=plan.map(function(p){return planSum>0?q*p/planSum:0}),base=raw.map(Math.floor),rest=q-base.reduce(function(a,b){return a+b},0);
+  raw.map(function(v,i){return {i:i,f:v-base[i]}}).sort(function(a,b){return b.f-a.f||a.i-b.i}).slice(0,rest).forEach(function(x){base[x.i]++});
+  var y=taxYear(),prefix="E"+(engineIndex+1)+"-";
+  state.harvestLots=state.harvestLots.filter(function(o){return !(o.l.indexOf(prefix)===0&&o.y===y&&!o.sp)});
+  eng.rows.forEach(function(r,i){
+    if(base[i]<=0)return;
+    state.harvestLots.push({l:r.label,a:r.account,q:base[i],rp:Math.round(price*100)/100,tp:r.sellPrice===null?null:Math.ceil(r.sellPrice*100-1e-6)/100,y:y,sp:null,sd:null});
+  });
+  return true;
+}
+function clearEngineRebuy(engineIndex){
+  var y=taxYear(),prefix="E"+(engineIndex+1)+"-";
+  state.harvestLots=state.harvestLots.filter(function(o){return !(o.l.indexOf(prefix)===0&&o.y===y&&!o.sp)});
+}
+function kv(parent,label,value,cls){var d=document.createElement("div");var a=document.createElement("span");a.textContent=label;var b=document.createElement("b");b.textContent=value;if(cls)b.className=cls;d.appendChild(a);d.appendChild(b);parent.appendChild(d)}
+var money0=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
+var price2=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:2});
+function signedMoney(v){return (v>=0?"+":"-")+money0.format(Math.abs(v))}
+function renderEngineStatus(d){
+  var m0=function(v){return money0.format(v)},p2=function(v){return price2.format(v)};
+  var st=engineStatus(d),box=el("engList"),t=st.totals,price=st.price;
+  box.textContent="";
+  text("engTotCap",m0(t.cap));
+  text("engTotCost",m0(t.cost)+" ("+(t.cap>0?(t.cost/t.cap*100).toFixed(0):0)+"%)");
+  text("engTotLeft",m0(t.left));
+  text("engTotValue",price>0?m0(t.value)+" · "+signedMoney(t.value-t.cost):"현재가 필요");
+  text("engStatusNote",st.heldMode==="label"?"보유 세트: "+state.heldThrough+"까지":price>0?"현재가 "+p2(price)+" 기준":"현재가를 넣어 주세요");
+  st.engines.forEach(function(e){
+    var card=document.createElement("div");card.className="eng-card"+(e.state==="idle"?" idle":"");
+    var top=document.createElement("div");top.className="eng-top";
+    var left=document.createElement("div");
+    var name=document.createElement("div");name.className="eng-name";name.textContent="E"+(e.index+1);
+    var range=document.createElement("div");range.className="eng-range";range.textContent=p2(e.start)+" → "+p2(e.end)+" (-"+e.dropPct+"%) · 세트 "+p2(e.setAmount);
+    left.appendChild(name);left.appendChild(range);
+    var chip=document.createElement("span");chip.className="eng-chip"+(e.state==="buying"?" buying":e.state==="full"?" full":"");
+    chip.textContent=e.state==="idle"?"대기":e.state==="full"?"전부 매수":"매수 중 "+e.heldSets+"/"+e.sets;
+    top.appendChild(left);top.appendChild(chip);card.appendChild(top);
+    var g=document.createElement("div");g.className="eng-kv";
+    if(e.heldSets){
+      kv(g,"보유",e.heldSets+"세트 · "+qtyFmt.format(e.qty)+"주");
+      kv(g,"원래 투자금",m0(e.cost));
+      if(price>0){kv(g,"평가액",m0(e.value));var pl=e.value-e.cost;kv(g,"손익 (원래 기준)",signedMoney(pl)+" ("+(e.cost>0?(pl/e.cost*100).toFixed(1):"0")+"%)",pl<0?"neg":"pos")}
+      if(e.nextTp)kv(g,"가장 가까운 익절가",p2(e.nextTp)+(price>0?" (+"+((e.nextTp/price-1)*100).toFixed(0)+"%)":""));
+    }
+    if(e.left>0)kv(g,"남은 매수 예정",m0(e.left)+(e.nextBuy?" · 다음 "+p2(e.nextBuy):""));
+    if(!e.heldSets&&!e.left)kv(g,"상태","—");
+    card.appendChild(g);
+    if(e.lotSets){
+      var tx=document.createElement("div");tx.className="eng-tax";
+      var avg=e.lotQty?e.lotCost/e.lotQty:0;
+      var line1=document.createElement("div");line1.textContent=(e.lotYear||"")+" 절세 재매수 · "+e.lotSets+"세트 "+qtyFmt.format(e.lotQty)+"주 · 평균 $"+avg.toFixed(2);
+      var line2=document.createElement("div");line2.textContent="세금 기준 취득가 "+m0(e.lotCost)+" (원래 "+m0(e.lotOrigCost)+")"+(price>0?" · 세금 기준 손익 "+signedMoney(e.lotQty*price-e.lotCost):"");
+      var line3=document.createElement("div");line3.textContent="매도는 원래 세트 익절가 그대로 · 팔면 절세 탭 장부에서 매도 기록";
+      tx.appendChild(line1);tx.appendChild(line2);tx.appendChild(line3);card.appendChild(tx);
+    }
+    if(e.heldSets){
+      var det=document.createElement("details");det.style.marginTop="8px";
+      var sum=document.createElement("summary");sum.style.cursor="pointer";sum.style.fontSize="13px";sum.style.fontWeight="800";
+      sum.textContent=e.lotSets?"절세 재매수 수정":"절세 매도·재매수했다면 입력";det.appendChild(sum);
+      var form=document.createElement("div");form.className="eng-form";
+      var l1=document.createElement("label");l1.textContent="재매수가 ($)";var p=document.createElement("input");p.type="number";p.inputMode="decimal";p.step="0.01";p.placeholder=price>0?price.toFixed(2):"예: 35.90";if(e.lotSets)p.value=(e.lotCost/e.lotQty).toFixed(2);l1.appendChild(p);
+      var planQty=e.rows.reduce(function(a,r){return a+r.planQty},0);
+      var l2=document.createElement("label");l2.textContent="다시 산 총 수량";var q=document.createElement("input");q.type="number";q.inputMode="numeric";q.step="1";q.placeholder=String(planQty);if(e.lotSets)q.value=String(e.lotQty);l2.appendChild(q);
+      var save=document.createElement("button");save.type="button";save.className="btn primary";save.textContent="기록";
+      save.addEventListener("click",function(){var pv=Number(p.value||(price>0?price:0));if(!(pv>0))return;if(recordEngineRebuy(e.index,pv,q.value===""?null:Number(q.value))){render();saveState()}});
+      form.appendChild(l1);form.appendChild(l2);form.appendChild(save);
+      if(e.lotSets){var del=document.createElement("button");del.type="button";del.className="btn";del.textContent="기록 지우기";del.addEventListener("click",function(){if(!window.confirm("E"+(e.index+1)+" 절세 재매수 기록을 지울까요?"))return;clearEngineRebuy(e.index);render();saveState()});form.appendChild(del)}
+      det.appendChild(form);
+      var hint=document.createElement("p");hint.className="calc-note";hint.textContent="수량을 비우면 계획 수량("+planQty+"주)으로 기록합니다. 계획보다 적게 다시 샀다면 실제 수량을 넣으세요. 줄어든 만큼 원래 투자금과 한도 사용액도 줄어듭니다.";det.appendChild(hint);
+      card.appendChild(det);
+    }
+    box.appendChild(card);
+  });
+}
+// 월말 비중 조절
+function allocPlan(d){
+  d=d||getDerivedState();
+  var fx=state.taxFxRate,st=engineStatus(d);
+  var bank=state.allocBankKrw,dep=state.allocDepositKrw,soxl=state.allocSoxlKrw,voo=state.allocVooKrw;
+  var total=bank+dep+soxl+voo,reserveKrw=st.totals.left*fx;
+  var p={fx:fx,bank:bank,dep:dep,soxl:soxl,voo:voo,total:total,ready:total>0&&dep+soxl>0,reserveKrw:reserveKrw,reserveUsd:st.totals.left};
+  if(!p.ready)return p;
+  p.spare=dep-reserveKrw;
+  p.cashPct=bank/total;p.target=total*state.allocCashPct/100;p.need=p.target-bank;
+  var avail=Math.max(0,p.spare);
+  p.toBank=p.need>0?Math.min(p.need,avail):0;
+  p.toVoo=avail-p.toBank;
+  p.cashAfter=(bank+p.toBank)/total;
+  p.shortCash=p.need>0?Math.max(0,p.need-avail):0;
+  p.excessCash=bank-total*(state.allocCashPct+5)/100>0?bank-p.target:0;
+  p.sandKrw=soxl+Math.min(reserveKrw,dep);p.sandPct=p.sandKrw/total;
+  var curSet=d.totalSets>0?d.totalGoalAllocation/d.totalSets:0;
+  p.nextCapUsd=total*state.allocSandRatio/100/fx;p.rawSet=d.totalSets>0?p.nextCapUsd/d.totalSets:0;
+  p.curSet=curSet;p.nextSet=curSet>0?Math.min(curSet*1.3,Math.max(curSet*0.7,p.rawSet)):p.rawSet;
+  return p;
+}
+function manText(v){return (v<0?"-":"")+(Math.abs(v)/10000).toLocaleString("ko-KR",{maximumFractionDigits:0})+"만원"}
+function renderAlloc(d){
+  var p=allocPlan(d),box=el("allocAction");
+  ["allocBank","allocSoxl","allocDeposit","allocVoo"].forEach(function(k){var v=state[k+"Krw"];text(k+"Help",v?"= "+manText(v):"")});
+  text("allocFx",state.taxFxRate.toLocaleString("ko-KR")+"원/$");
+  text("allocCurSet",p.curSet?money.format(p.curSet):"—");
+  box.textContent="";box.className="alloc-action";
+  var h=document.createElement("h3");h.textContent="이번 달 할 일";box.appendChild(h);
+  function line(t,strong){var x=document.createElement("p");if(strong){var b=document.createElement("b");b.textContent=t;x.appendChild(b)}else x.textContent=t;box.appendChild(x)}
+  ["allocBarCash","allocBarSoxl","allocBarReserve","allocBarSpare","allocBarVoo"].forEach(function(id){el(id).style.width="0%"});
+  if(!p.ready){line("은행·SOXL·예수금·VOO 금액을 넣으면 계산합니다.");["allocTotal","allocCashNow","allocSandNow","allocReserve","allocNextCap","allocNextSet"].forEach(function(id){text(id,"—")});return}
+  text("allocTotal",wonText(p.total));
+  text("allocCashNow",(p.cashPct*100).toFixed(1)+"% ("+state.allocCashPct+"%)");
+  text("allocSandNow",manText(p.sandKrw)+" · "+(p.sandPct*100).toFixed(0)+"%");
+  text("allocReserve",manText(p.reserveKrw)+" ($"+qtyFmt.format(Math.round(p.reserveUsd))+")");
+  text("allocNextCap",money.format(p.nextCapUsd));
+  text("allocNextSet",money.format(p.nextSet)+(Math.abs(p.nextSet-p.rawSet)>0.5?" (계산 "+money.format(p.rawSet)+", ±30% 제한)":""));
+  var pct=function(v){return Math.max(0,v/p.total*100).toFixed(2)+"%"};
+  el("allocBarCash").style.width=pct(p.bank);el("allocBarSoxl").style.width=pct(p.soxl);
+  el("allocBarReserve").style.width=pct(Math.min(p.reserveKrw,p.dep));el("allocBarSpare").style.width=pct(Math.max(0,p.spare));el("allocBarVoo").style.width=pct(p.voo);
+  var floor10k=function(v){return Math.floor(v/10000)*10000};
+  if(p.spare<0){box.classList.add("warn");line("예수금이 엔진 남은 매수용보다 "+manText(-p.spare)+" 부족합니다.",true);line("옮길 돈은 없습니다. 엔진 남은 매수 예정이나 예수금 입력을 확인하세요.")}
+  var n=0;
+  if(p.toBank>=10000){n++;line("① 은행으로 "+wonText(floor10k(p.toBank))+" 옮기기",true);line("현금 "+(p.cashPct*100).toFixed(1)+"% → "+(p.cashAfter*100).toFixed(1)+"%. 예수금의 남는 돈(달러면 원화로 환전)에서 보냅니다.")}
+  if(p.toVoo>=10000){n++;line((n>1?"② ":"① ")+"다른 증권사에서 VOO "+wonText(floor10k(p.toVoo))+" 매수 (약 $"+qtyFmt.format(Math.floor(p.toVoo/p.fx))+")",true);line("예수금의 남는 돈을 토스·미래에셋으로 옮겨 삽니다. 이미 달러면 환전 없이 보내면 됩니다. 한 번에 부담되면 2~4달에 나눠 사도 됩니다.")}
+  if(p.shortCash>=10000)line("남는 돈을 모두 은행으로 옮겨도 현금 목표에 "+manText(p.shortCash)+" 모자랍니다. 다음 달 익절 수익으로 채우세요.");
+  if(p.excessCash>=10000)line("현금이 목표보다 "+manText(p.excessCash)+" 많습니다(35% 초과). 원하면 그만큼 VOO를 더 사도 됩니다.");
+  if(!n&&p.spare>=0&&p.shortCash<10000&&p.excessCash<10000)line("옮길 돈이 없습니다. 이번 달은 그대로 두세요.",true);
+  line("엔진 남은 매수용 "+manText(p.reserveKrw)+"은 예수금에 그대로 둡니다. SOXL은 팔지 않습니다.");
+}
 function renderPage(){
   PAGES.forEach(function(page){
     var selected=page===state.activePage;
@@ -1241,8 +1496,9 @@ function render(){
   document.title="샌드위치 매매 · SOXL "+state.engineCount+"E"+(hasSetsOverride()?"":state.setsPerEngine);
   renderMarketPanel();
   text("sumCapital",money.format(d.currentCapital));
-  if(d.setsOverridden){
-    var amounts=d.engines.map(function(e){return e.setAmount});
+  var amounts=d.engines.map(function(e){return e.setAmount});
+  var amountsDiffer=Math.max.apply(null,amounts)-Math.min.apply(null,amounts)>0.005;
+  if(amountsDiffer){
     text("sumSetAmount",money.format(Math.min.apply(null,amounts))+" ~ "+money.format(Math.max.apply(null,amounts)));
   }else text("sumSetAmount",money.format(d.setAmount));
   text("sumProfit",money.format(d.totalRealizedProfit));
@@ -1296,6 +1552,8 @@ function render(){
   renderTabs();
   renderEngine();
   renderTax(d);
+  renderEngineStatus(d);
+  renderAlloc(d);
   if(el("engineDropInputs").getAttribute("data-count")!==String(state.engineCount))buildEngineInputs();
 }
 function setNumberFromInput(id,key,minimum,integer,capitalEdit){
@@ -1352,6 +1610,13 @@ function bindControls(){
     state.harvestThrough=raw.trim().toUpperCase();render();saveState();
   });
   el("harvestThrough").addEventListener("blur",function(){updateForm()});
+  ["allocBankKrw","allocDepositKrw","allocSoxlKrw","allocVooKrw"].forEach(function(k){
+    el(k).addEventListener("input",function(){var raw=el(k).value,v=raw===""?0:Number(raw);if(!Number.isFinite(v)||v<0)return;state[k]=v;render();saveState()});
+  });
+  [["allocCashPct",0],["allocSandRatio",1]].forEach(function(x){
+    el(x[0]).addEventListener("input",function(){var raw=el(x[0]).value,v=Number(raw);if(raw===""||!Number.isFinite(v)||v<x[1]||v>100)return;state[x[0]]=v;render();saveState()});
+    el(x[0]).addEventListener("blur",function(){updateForm()});
+  });
   el("taxStepPrev").addEventListener("click",function(){taxStep(-1)});
   el("taxStepNext").addEventListener("click",function(){taxStep(1)});
   el("taxFitTarget").addEventListener("click",function(){var p=computeTaxPlan();if(p.suggestLabel){state.harvestThrough=p.suggestLabel;updateForm();render();saveState()}});
@@ -1450,7 +1715,7 @@ var CLOUD_OWNER_KEY="sandwich-account-owner-v1";
 var CLOUD_BACKUP_KEY="sandwich-before-cloud-import-v1";
 var CLOUD_REQUIRED_FIELDS=["currentCapital","refHigh","engineCount","setsPerEngine","takeProfitMode","takeProfitPct","autoSetAmount","manualSetAmount","totalRealizedProfit","growthBaseProfit","atr14","atrPrevClose","atrDataDate"];
 // v7 항목: 이전 버전이 저장한 계정 데이터에는 없을 수 있으므로 필수로 검사하지 않음
-var CLOUD_FIELDS=CLOUD_REQUIRED_FIELDS.concat(["engineDropPct","engineSetsOverride","engineDropOverride","setsPerAccount","taxRealizedKrw","taxDeductionKrw","taxBufferPct","taxFxRate","taxFxAuto","taxFxUpdated","heldThrough","harvestThrough","harvestDone","harvestLots"]);
+var CLOUD_FIELDS=CLOUD_REQUIRED_FIELDS.concat(["engineDropPct","engineSetsOverride","engineDropOverride","engineAmountOverride","allocBankKrw","allocDepositKrw","allocSoxlKrw","allocVooKrw","allocCashPct","allocSandRatio","setsPerAccount","taxRealizedKrw","taxDeductionKrw","taxBufferPct","taxFxRate","taxFxAuto","taxFxUpdated","heldThrough","harvestThrough","harvestDone","harvestLots"]);
 var cloudSession=null,cloudMeta={revision:0,fingerprint:"",linked:false},cloudBusy=false,cloudTimer=null,cloudInterval=null,cloudConflict=false,cloudRemote=null,cloudEpoch=0,cloudRefreshPromise=null;
 function cloudSnapshot(){var out={};CLOUD_FIELDS.forEach(function(k){out[k]=state[k]});return out}
 function cloudFingerprint(value){return JSON.stringify(CLOUD_FIELDS.map(function(k){return value[k]}))}
