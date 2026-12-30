@@ -1386,15 +1386,28 @@ function engineStatus(d){
   return {price:price,heldMode:held?held.mode:null,engines:engines,totals:tot};
 }
 // 엔진 단위로 절세 재매수 기록: 보유 세트에 총 수량을 계획 수량 비율대로 나눔
-function recordEngineRebuy(engineIndex,price,totalQty){
+// "1-3", "3", "E3-01~E3-03", "01~03" -> {from:1,to:3}; 비우면 null(엔진 전체)
+function parseSetRange(v){
+  if(v===null||v===undefined)return null;v=String(v).trim().toUpperCase();if(!v)return null;
+  var nums=v.replace(/E\d+-/g,"").match(/\d+/g);if(!nums)return null;
+  var a=Number(nums[0]),b=Number(nums.length>1?nums[1]:nums[0]);if(!(a>0&&b>0))return null;
+  return {from:Math.min(a,b),to:Math.max(a,b)};
+}
+function setNumberOf(label){return Number(label.split("-")[1])}
+function recordEngineRebuy(engineIndex,price,totalQty,range){
   price=Number(price);if(!(price>0))return false;
   var st=engineStatus(),eng=st.engines[engineIndex];if(!eng||!eng.rows.length)return false;
+  range=typeof range==="string"?parseSetRange(range):range||null;
+  var rows=range?eng.rows.filter(function(r){var n=setNumberOf(r.label);return n>=range.from&&n<=range.to}):eng.rows;
+  if(!rows.length)return false;
+  eng={rows:rows};
   var plan=eng.rows.map(function(r){return r.planQty}),planSum=plan.reduce(function(a,b){return a+b},0);
   var q=Number(totalQty);if(!(Number.isInteger(q)&&q>0))q=planSum;
   var raw=plan.map(function(p){return planSum>0?q*p/planSum:0}),base=raw.map(Math.floor),rest=q-base.reduce(function(a,b){return a+b},0);
   raw.map(function(v,i){return {i:i,f:v-base[i]}}).sort(function(a,b){return b.f-a.f||a.i-b.i}).slice(0,rest).forEach(function(x){base[x.i]++});
   var y=taxYear(),prefix="E"+(engineIndex+1)+"-";
-  state.harvestLots=state.harvestLots.filter(function(o){return !(o.l.indexOf(prefix)===0&&o.y===y&&!o.sp)});
+  var inRows={};rows.forEach(function(r){inRows[r.label]=true});
+  state.harvestLots=state.harvestLots.filter(function(o){return !(o.l.indexOf(prefix)===0&&inRows[o.l]&&o.y===y&&!o.sp)});
   eng.rows.forEach(function(r,i){
     if(base[i]<=0)return;
     state.harvestLots.push({l:r.label,a:r.account,q:base[i],rp:Math.round(price*100)/100,tp:r.sellPrice===null?null:Math.ceil(r.sellPrice*100-1e-6)/100,y:y,sp:null,sd:null});
@@ -1418,6 +1431,7 @@ function renderEngineStatus(d){
   text("engTotLeft",m0(t.left));
   text("engTotValue",price>0?m0(t.value)+" · "+signedMoney(t.value-t.cost):"현재가 필요");
   text("engStatusNote",st.heldMode==="label"?"보유 세트: "+state.heldThrough+"까지":price>0?"현재가 "+p2(price)+" 기준":"현재가를 넣어 주세요");
+  var lots0=openLotMap();
   st.engines.forEach(function(e){
     var card=document.createElement("div");card.className="eng-card"+(e.state==="idle"?" idle":"");
     var top=document.createElement("div");top.className="eng-top";
@@ -1454,12 +1468,16 @@ function renderEngineStatus(d){
       var l1=document.createElement("label");l1.textContent="재매수가 ($)";var p=document.createElement("input");p.type="number";p.inputMode="decimal";p.step="0.01";p.placeholder=price>0?price.toFixed(2):"예: 35.90";if(e.lotSets)p.value=(e.lotCost/e.lotQty).toFixed(2);l1.appendChild(p);
       var planQty=e.rows.reduce(function(a,r){return a+r.planQty},0);
       var l2=document.createElement("label");l2.textContent="다시 산 총 수량";var q=document.createElement("input");q.type="number";q.inputMode="numeric";q.step="1";q.placeholder=String(planQty);if(e.lotSets)q.value=String(e.lotQty);l2.appendChild(q);
+      var l3=document.createElement("label");l3.textContent="다시 산 세트 (비우면 전체)";l3.style.gridColumn="1/-1";var rg=document.createElement("input");rg.type="text";rg.inputMode="numeric";rg.placeholder="예: 1-3 → E"+(e.index+1)+"-01 ~ E"+(e.index+1)+"-03";l3.appendChild(rg);
+      if(e.lotSets&&e.lotSets<e.heldSets){var ln=e.rows.filter(function(x){return lots0[x.label]}).map(function(x){return setNumberOf(x.label)});if(ln.length)rg.value=Math.min.apply(null,ln)+"-"+Math.max.apply(null,ln)}
       var save=document.createElement("button");save.type="button";save.className="btn primary";save.textContent="기록";
-      save.addEventListener("click",function(){var pv=Number(p.value||(price>0?price:0));if(!(pv>0))return;if(recordEngineRebuy(e.index,pv,q.value===""?null:Number(q.value))){render();saveState()}});
-      form.appendChild(l1);form.appendChild(l2);form.appendChild(save);
+      var updatePlaceholder=function(){var r=parseSetRange(rg.value),pq=e.rows.filter(function(x){var n=setNumberOf(x.label);return !r||(n>=r.from&&n<=r.to)}).reduce(function(a,x){return a+x.planQty},0);q.placeholder=String(pq)};
+      rg.addEventListener("input",updatePlaceholder);
+      save.addEventListener("click",function(){var pv=Number(p.value||(price>0?price:0));if(!(pv>0))return;if(rg.value.trim()&&!parseSetRange(rg.value)){window.alert("세트 범위를 1-3처럼 적어 주세요.");return}if(recordEngineRebuy(e.index,pv,q.value===""?null:Number(q.value),rg.value)){render();saveState()}});
+      form.appendChild(l3);form.appendChild(l1);form.appendChild(l2);form.appendChild(save);
       if(e.lotSets){var del=document.createElement("button");del.type="button";del.className="btn";del.textContent="기록 지우기";del.addEventListener("click",function(){if(!window.confirm("E"+(e.index+1)+" 절세 재매수 기록을 지울까요?"))return;clearEngineRebuy(e.index);render();saveState()});form.appendChild(del)}
       det.appendChild(form);
-      var hint=document.createElement("p");hint.className="calc-note";hint.textContent="수량을 비우면 계획 수량("+planQty+"주)으로 기록합니다. 계획보다 적게 다시 샀다면 실제 수량을 넣으세요. 줄어든 만큼 원래 투자금과 한도 사용액도 줄어듭니다.";det.appendChild(hint);
+      var hint=document.createElement("p");hint.className="calc-note";hint.textContent="일부 세트만 다시 샀다면 세트 칸에 1-3처럼 적으세요. 수량을 비우면 계획 수량("+planQty+"주)으로 기록합니다. 실제로 다시 산 수량과 다르면 실제 수량을 넣으세요. 같은 세트를 다시 기록하면 덮어씁니다.";det.appendChild(hint);
       card.appendChild(det);
     }
     box.appendChild(card);
