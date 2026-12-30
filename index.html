@@ -1383,7 +1383,7 @@ function renderEngineStatus(d){
     var top=document.createElement("div");top.className="eng-top";
     var left=document.createElement("div");
     var name=document.createElement("div");name.className="eng-name";name.textContent="E"+(e.index+1);
-    var range=document.createElement("div");range.className="eng-range";range.textContent=p2(e.start)+" → "+p2(e.end)+" (-"+e.dropPct+"%) · 세트 "+m0(e.setAmount);
+    var range=document.createElement("div");range.className="eng-range";range.textContent=p2(e.start)+" → "+p2(e.end)+" (-"+e.dropPct+"%) · 세트 "+p2(e.setAmount);
     left.appendChild(name);left.appendChild(range);
     var chip=document.createElement("span");chip.className="eng-chip"+(e.state==="buying"?" buying":e.state==="full"?" full":"");
     chip.textContent=e.state==="idle"?"대기":e.state==="full"?"전부 매수":"매수 중 "+e.heldSets+"/"+e.sets;
