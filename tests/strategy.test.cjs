@@ -361,4 +361,19 @@ test("harvest deadline passed",()=>{
  assert(!t.harvestDeadlinePassed(t.harvestDates(2027),{year:"2027",month:"01",day:"02",hour:"10"}),"January not passed");
 });
 
+// 17. 엔진 일부 세트만 절세 재매수 기록
+test("engine rebuy for a set range",()=>{
+ const {t}=device();const s=t.state();
+ Object.assign(s,{engineDropOverride:"40,40,40,40,50,60",livePrice:36.28,taxFxRate:1339,takeProfitMode:"fixed",takeProfitPct:6});
+ assert(t.recordEngineRebuy(2,36.5,12,"1-3"),"E3-01~03");
+ let l=s.harvestLots.filter(o=>o.l.startsWith("E3-"));assert(l.length===3&&l.map(o=>o.l).join()==="E3-01,E3-02,E3-03","only 3 sets "+l.map(o=>o.l));
+ assert(l.reduce((a,o)=>a+o.q,0)===12,"12 shares");
+ assert(t.recordEngineRebuy(2,36.6,null,"E3-04~E3-05"),"label range");
+ l=s.harvestLots.filter(o=>o.l.startsWith("E3-"));assert(l.length===5,"5 sets");
+ t.recordEngineRebuy(2,36.7,8,"2-3");l=s.harvestLots.filter(o=>o.l.startsWith("E3-"));
+ assert(l.length===5&&l.find(o=>o.l==="E3-01").rp===36.5&&l.find(o=>o.l==="E3-02").rp===36.7,"overwrite only 2-3");
+ assert(!t.recordEngineRebuy(2,36,null,"40-50"),"out of range");
+ const st=t.engineStatus();assert(st.engines[2].lotSets===5,"status lot sets");
+});
+
 console.log("PASS "+results.length+" tests: "+results.join(", "));
