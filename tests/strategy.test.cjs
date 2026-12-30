@@ -167,7 +167,8 @@ test("rebuy ledger records sets and later sales",()=>{
  assert(s.harvestLots.length===3,"3 lots");const l=s.harvestLots[0];
  assert(l.l==="E1-01"&&l.a===1&&l.rp===32&&Math.abs(l.tp-305.8)<1e-9&&l.sp===null,"lot fields "+JSON.stringify(l));
  // 익절가 도달 → 매도 기록
- s.livePrice=310;t.render();const item=elems.lotList.children.find(c=>c.children[0].children[0].textContent.startsWith("E1-01"));
+ s.livePrice=310;t.render();const grp=elems.lotList.children[0];assert(grp.children[0].textContent.startsWith("E1 · 3세트")&&grp.open,"grouped by engine, open on hit "+grp.children[0].textContent);
+ const item=grp.children.slice(1).find(c=>c.children[0].children[0].textContent.startsWith("E1-01"));
  assert(item.className.includes("next"),"hit highlighted");
  const ctrl=item.children[0].children.find(c=>c.className==="lot-ctrl");ctrl.children[0].value="306.1";ctrl.children[1].handlers.click();
  const rec=s.harvestLots.find(o=>o.l==="E1-01");assert(rec.sp===306.1&&/^\d{4}-\d{2}-\d{2}$/.test(rec.sd),"sale recorded");
@@ -309,6 +310,9 @@ test("per-engine set amount, engine status and engine rebuy",()=>{
  assert(e1.qty===50&&e1.lotQty===50&&e1.lotSets>0,"E1 status uses rebuy qty");
  near(e1.lotCost,50*36,"tax cost");assert(e1.cost<d.engines[0].actualAllocation,"fewer shares -> less original cost");
  // 다시 기록하면 덮어쓰기, 지우기
+ s.harvestLots.forEach(o=>{if(o.l==="E1-02")o.tp=null});s.selectedEngine=0;t.render();
+ assert(s.harvestLots.find(o=>o.l==="E1-02").tp>0,"missing TP filled from set TP");
+ assert(!elems.engineLotNote.hidden&&elems.engineLotNote.textContent.includes("50주"),"table note "+elems.engineLotNote.textContent);
  t.recordEngineRebuy(0,35,74);assert(s.harvestLots.filter(o=>o.l.startsWith("E1-")).reduce((a,o)=>a+o.q,0)===74,"overwrite");
  t.clearEngineRebuy(0);assert(!s.harvestLots.some(o=>o.l.startsWith("E1-")),"cleared");
  t.render();assert(elems.engList.children.length===6,"6 cards");

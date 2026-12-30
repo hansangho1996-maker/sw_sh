@@ -100,6 +100,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .alloc-action{margin-top:12px;padding:14px;border-radius:14px;border:2px solid var(--green);background:var(--green-bg)}
 .alloc-action h3{margin:0 0 6px;font-size:15px}
 .alloc-action p{margin:4px 0;font-size:14px}
+.lot-group{border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:8px;padding:0 10px}.lot-group>summary{cursor:pointer;font-weight:800;font-size:13px;padding:12px 2px;line-height:1.5}.lot-group[open]>summary{border-bottom:1px dashed var(--line);margin-bottom:8px}
+.alloc-more{margin-top:12px}.alloc-more summary{cursor:pointer;font-weight:800;font-size:13px;padding:10px 0;color:var(--muted)}
 .alloc-action.warn{border-color:var(--red);background:var(--red-bg)}
 @media (max-width:420px){.eng-kv{grid-template-columns:1fr}.eng-form{grid-template-columns:1fr 1fr}.eng-form .btn{grid-column:1/-1}}
 .run-list{display:grid;gap:8px;margin-top:12px}
@@ -303,6 +305,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
     <div class="calc-item"><span>세트당 목표금액</span><b id="engineSetAmount">—</b></div>
     <div class="calc-item"><span>실제 정수주 배정액</span><b id="engineActualAllocation">—</b></div>
   </div>
+  <p id="engineLotNote" class="eng-tax" hidden></p>
   <p class="calc-note">좌우로 밀어서 전체 열을 확인하세요. ATR 입력 전에도 매수가·수량·매수금액은 계산됩니다. 익절가는 전일 ATR 입력 후 표시됩니다.</p>
   <div class="table-wrap" role="region" aria-label="매수 가격과 수량 표" tabindex="0">
     <table aria-label="세트별 매수 및 익절 가격">
@@ -394,6 +397,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
   <div id="allocAction" class="alloc-action"><h3>이번 달 할 일</h3><p>숫자를 입력하면 계산합니다.</p></div>
   <div class="alloc-bar" aria-hidden="true"><span id="allocBarCash" style="background:#2f7d5b"></span><span id="allocBarSoxl" style="background:#d97745"></span><span id="allocBarReserve" style="background:#f6c453"></span><span id="allocBarSpare" style="background:#c9b8a3"></span><span id="allocBarVoo" style="background:#2768b2"></span></div>
   <div class="alloc-legend"><span><i style="background:#2f7d5b"></i>현금</span><span><i style="background:#d97745"></i>SOXL</span><span><i style="background:#f6c453"></i>엔진 남은 매수용</span><span><i style="background:#c9b8a3"></i>남는 예수금</span><span><i style="background:#2768b2"></i>VOO</span></div>
+  <details id="allocMore" class="alloc-more"><summary>자세히 보기 · 총자산 · 비중 · 다음 사이클 세트 금액</summary>
   <div class="calc-grid" style="margin-top:12px">
     <div class="calc-item"><span>총자산</span><b id="allocTotal">—</b></div>
     <div class="calc-item"><span>현금 비중 (목표)</span><b id="allocCashNow">—</b></div>
@@ -412,6 +416,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
   3. 현금이 목표보다 적으면 그 돈을 은행으로, 목표 이상이면 다른 증권사(토스·미래에셋)에서 VOO를 삽니다.<br>
   4. SOXL은 비중을 맞추려고 팔지 않습니다.<br>
   5. 사이클이 끝나면(엔진이 모두 비면) 한도 = 총자산 × 비율, 세트 금액 = 한도 ÷ 총 세트 수. 한 번에 ±30%까지만 바꿉니다.</p>
+  </details>
 </section>
 </div>
 <div id="page-tax" class="app-page" hidden>
@@ -441,7 +446,7 @@ dialog{border:1px solid var(--line);border-radius:16px;max-width:440px;width:cal
   <div id="taxRunList" class="run-list"></div>
   <div class="step-row"><button id="taxRunReset" class="btn red" type="button">체크 모두 지우기</button></div>
   <div class="run-summary" style="margin-top:22px"><span>재매수 세트 장부 · 익절 기록</span><span id="lotSummary">—</span></div>
-  <p class="calc-note">완료 체크한 계좌의 세트가 자동으로 들어옵니다. 재매수가는 체크할 때의 기준가입니다(실제 재매수가로 기준가를 맞춘 뒤 체크하면 정확). 익절가에 도달해 팔았다면 매도가를 넣고 <b>매도 기록</b>을 누르세요.</p>
+  <p class="calc-note">완료 체크한 계좌의 세트가 자동으로 들어옵니다. 증권사 앱에서 직접 팔고 다시 샀다면 <b>현황 탭 엔진 카드</b>에서 재매수가와 수량만 넣어도 됩니다. 재매수가는 체크할 때의 기준가입니다(실제 재매수가로 기준가를 맞춘 뒤 체크하면 정확). 익절가에 도달해 팔았다면 매도가를 넣고 <b>매도 기록</b>을 누르세요.</p>
   <div id="lotList" class="run-list"></div>
   <details id="lotDoneWrap" style="margin-top:10px"><summary id="lotDoneTitle" style="font-weight:800;cursor:pointer">매도 완료 0개</summary><div id="lotDoneList" class="run-list"></div></details>
   <p class="calc-note">계좌 하나씩 <b>전량 매도 → 같은 수량 재매수</b>를 마치면 체크하세요. 수량은 앱 계산값이니 실제 보유 수량으로 매도합니다. 아래 표는 전체 계좌 상세입니다.</p>
@@ -1051,12 +1056,17 @@ function renderEngine(){
  text('engineRange',priceFmt.format(engine.start)+' → '+priceFmt.format(engine.end)+' (-'+engine.dropPct+'%)');
  text('engineSetCount',engine.sets);text('engineSetAmount',money.format(engine.setAmount));
  text('engineActualAllocation',money.format(engine.actualAllocation));
+ var lotMap=openLotMap(),prefix='E'+(state.selectedEngine+1)+'-',lq=0,lc=0,ls=0;
+ Object.keys(lotMap).forEach(function(k){if(k.indexOf(prefix)===0){var o=lotMap[k];ls++;lq+=o.q;lc+=o.q*o.rp}});
+ var note=el('engineLotNote');note.hidden=!ls;
+ note.textContent=ls?'절세 재매수 '+ls+'세트 '+lq+'주 · 평균 $'+(lc/lq).toFixed(2)+' · 익절가는 아래 원래 익절가 그대로. 수량 칸의 "재"는 다시 산 수량입니다.':'';
  engine.rows.forEach(function(r){
    var tr=document.createElement('tr');
    addTableCell(tr,'E'+(state.selectedEngine+1)+'-'+String(r.number).padStart(2,'0'));
    addTableCell(tr,'계좌 '+r.account);
    addTableCell(tr,priceFmt.format(r.buyPrice),'buy');
-   addTableCell(tr,r.quantity+'주',r.quantity===0?'unavailable':'qty');
+   var lot=lotMap['E'+(state.selectedEngine+1)+'-'+String(r.number).padStart(2,'0')];
+   addTableCell(tr,lot?'재 '+lot.q+'주':r.quantity+'주',r.quantity===0&&!lot?'unavailable':'qty');
    addTableCell(tr,money.format(r.actualAmount),'actual');
    addTableCell(tr,r.sellPrice===null?'ATR 입력 필요':priceFmt.format(r.sellPrice),'sell');
    addTableCell(tr,r.expectedProfit===null?'—':money.format(r.expectedProfit),'profit');
@@ -1228,12 +1238,28 @@ function lotKey(label){var p=parseSetLabel(label);return p?p.engine*1000+p.set:0
 function renderLots(plan){
   var held=el("lotList"),sold=el("lotDoneList");held.textContent="";sold.textContent="";
   var price=plan.price,lots=state.harvestLots,fx=state.taxFxRate||0;
+  var d=getDerivedState(),tpByLabel={};
+  d.engines.forEach(function(e){e.rows.forEach(function(r){if(r.sellPrice!==null)tpByLabel["E"+(e.index+1)+"-"+String(r.number).padStart(2,"0")]=Math.ceil(r.sellPrice*100-1e-6)/100})});
+  // ATR 없이 기록된 세트는 ATR이 들어오면 원래 세트 익절가로 채운다
+  lots.forEach(function(o){if(!o.tp&&!o.sp&&tpByLabel[o.l])o.tp=tpByLabel[o.l]});
   var open=lots.filter(function(o){return !o.sp}),done=lots.filter(function(o){return o.sp});
   // 익절가에 가까운 세트부터
   open.sort(function(x,y){var dx=x.tp&&price>0?x.tp/price:1e9,dy=y.tp&&price>0?y.tp/price:1e9;return dx-dy||lotKey(x.l)-lotKey(y.l)});
   done.sort(function(x,y){return (y.sd||"").localeCompare(x.sd||"")||lotKey(x.l)-lotKey(y.l)});
   if(!lots.length){var e=document.createElement("p");e.className="calc-note";e.textContent="아직 기록이 없습니다. 위 실행 순서에서 계좌를 완료 체크하면 여기에 생깁니다.";held.appendChild(e)}
-  open.forEach(function(o){
+  var groups={},order=[];
+  open.forEach(function(o){var g=o.l.split("-")[0];if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(o)});
+  order.sort(function(a,b){return Number(a.slice(1))-Number(b.slice(1))});
+  order.forEach(function(g){
+    var list=groups[g],q=0,c=0,near=null,hits=0;
+    list.forEach(function(o){q+=o.q;c+=o.q*o.rp;if(o.tp&&(near===null||o.tp<near))near=o.tp;if(o.tp&&price>0&&price>=o.tp)hits++});
+    var det=document.createElement("details");det.className="lot-group";if(hits)det.open=true;
+    var sum=document.createElement("summary");
+    sum.textContent=g+" · "+list.length+"세트 "+q+"주 · 평균 $"+(c/q).toFixed(2)+(near?" · 가장 가까운 익절가 $"+near.toFixed(2)+(price>0?(price>=near?" (도달)":" (+"+((near/price-1)*100).toFixed(0)+"%)"):""):"")+(hits?" · 익절가 도달 "+hits+"세트":"");
+    det.appendChild(sum);held.appendChild(det);
+    list.forEach(function(o){renderLotItem(o,det)});
+  });
+  function renderLotItem(o,parent){
     var hit=o.tp&&price>0&&price>=o.tp;
     var item=document.createElement("div");item.className="run-item"+(hit?" next":"");
     var main=document.createElement("div");main.className="run-main";
@@ -1250,8 +1276,8 @@ function renderLots(plan){
       o.sp=Math.round(v*100)/100;o.sd=nyDateString();render();saveState();
     });
     ctrl.appendChild(inp);ctrl.appendChild(btn);main.appendChild(ctrl);
-    item.appendChild(main);held.appendChild(item);
-  });
+    item.appendChild(main);parent.appendChild(item);
+  }
   var gainUsd=0;
   done.forEach(function(o){
     var g=o.q*(o.sp-o.rp);gainUsd+=g;
@@ -1469,6 +1495,8 @@ function renderAlloc(d){
   el("allocBarReserve").style.width=pct(Math.min(p.reserveKrw,p.dep));el("allocBarSpare").style.width=pct(Math.max(0,p.spare));el("allocBarVoo").style.width=pct(p.voo);
   var floor10k=function(v){return Math.floor(v/10000)*10000};
   if(p.spare<0){box.classList.add("warn");line("예수금이 엔진 남은 매수용보다 "+manText(-p.spare)+" 부족합니다.",true);line("옮길 돈은 없습니다. 엔진 남은 매수 예정이나 예수금 입력을 확인하세요.")}
+  var sm=document.createElement("p");sm.style.fontSize="13px";sm.style.color="var(--muted)";
+  sm.textContent="현금 "+(p.cashPct*100).toFixed(1)+"% (목표 "+state.allocCashPct+"%) · 샌드위치 "+(p.sandPct*100).toFixed(0)+"% · 총자산 "+manText(p.total);box.appendChild(sm);
   var n=0;
   if(p.toBank>=10000){n++;line("① 은행으로 "+wonText(floor10k(p.toBank))+" 옮기기",true);line("현금 "+(p.cashPct*100).toFixed(1)+"% → "+(p.cashAfter*100).toFixed(1)+"%. 예수금의 남는 돈(달러면 원화로 환전)에서 보냅니다.")}
   if(p.toVoo>=10000){n++;line((n>1?"② ":"① ")+"다른 증권사에서 VOO "+wonText(floor10k(p.toVoo))+" 매수 (약 $"+qtyFmt.format(Math.floor(p.toVoo/p.fx))+")",true);line("예수금의 남는 돈을 토스·미래에셋으로 옮겨 삽니다. 이미 달러면 환전 없이 보내면 됩니다. 한 번에 부담되면 2~4달에 나눠 사도 됩니다.")}
